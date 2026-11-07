@@ -6008,6 +6008,7 @@ name = "tm-server-bridge"
 version = "0.1.0-dev"
 dependencies = [
  "dotenvy",
+ "dxr",
  "nadeo-api",
  "openssl",
  "serde",

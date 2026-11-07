@@ -491,6 +491,9 @@ impl From<ClientError> for MethodResponse {
             ClientError::RPC { error } => MethodResponse::RpcError(error.to_string()),
             ClientError::Incomplete => MethodResponse::RpcError("Incomplete".into()),
             ClientError::Connection { error } => MethodResponse::RpcError(error),
+            ClientError::Disconnected => {
+                MethodResponse::RpcError("not connected to the Trackmania server".into())
+            }
         }
     }
 }

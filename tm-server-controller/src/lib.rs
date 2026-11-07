@@ -3,6 +3,8 @@ mod core;
 pub mod method;
 
 pub use core::ClientError;
+pub use core::ConnectionState;
+pub use core::DisconnectReason;
 pub use core::TrackmaniaServer;
 
 use tm_server_types::event::Event;
