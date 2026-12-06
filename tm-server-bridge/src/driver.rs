@@ -708,6 +708,8 @@ async fn send(commands: Vec<DriverCommand>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use tm_server_types::config::{BuiltInManialink, UiArg, UiEventSpec, UiIntRange, UiLayer};
 
     use super::*;
@@ -930,5 +932,110 @@ mod tests {
             )),
             [data("all", "", "count", "0/2")]
         );
+    }
+
+    /// Runs the sync of the values against `values` as the manager and a server that takes
+    /// what is sent once `gate` lets it through, recording each send.
+    fn ui_data_sync(
+        values: Arc<std::sync::Mutex<Vec<DriverNetUiData>>>,
+    ) -> (
+        &'static Notify,
+        &'static AtomicBool,
+        tokio::sync::mpsc::UnboundedReceiver<Vec<DriverNetUiData>>,
+        Arc<tokio::sync::Semaphore>,
+    ) {
+        let wake: &'static Notify = Box::leak(Box::new(Notify::new()));
+        let reset: &'static AtomicBool = Box::leak(Box::new(AtomicBool::new(false)));
+        let (sent, received) = tokio::sync::mpsc::unbounded_channel();
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        let taken = gate.clone();
+        tokio::spawn(run_ui_data_sync(
+            wake,
+            reset,
+            move || values.lock().unwrap().clone(),
+            move |commands| {
+                let sent = sent.clone();
+                let taken = taken.clone();
+                async move {
+                    taken.acquire().await.unwrap().forget();
+                    _ = sent.send(set_values(commands));
+                    true
+                }
+            },
+        ));
+        (wake, reset, received, gate)
+    }
+
+    fn count(value: &str) -> DriverNetUiData {
+        DriverNetUiData {
+            scope: "all".into(),
+            team: 0,
+            account: "".into(),
+            keys: vec!["count".into()],
+            values: vec![value.into()],
+        }
+    }
+
+    fn set_values(commands: Vec<DriverCommand>) -> Vec<DriverNetUiData> {
+        commands
+            .into_iter()
+            .map(|command| match command {
+                DriverCommand::SetUiData(json) => serde_json::from_str(&json).unwrap(),
+                other => panic!("{other:?} is no value"),
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_burst_of_changes_is_one_sync_with_the_newest_values() {
+        let values = Arc::new(std::sync::Mutex::new(vec![count("1/2")]));
+        let (wake, _, mut received, gate) = ui_data_sync(values.clone());
+        gate.add_permits(10);
+
+        wake.notify_one();
+        *values.lock().unwrap() = vec![count("2/2")];
+        wake.notify_one();
+        wake.notify_one();
+
+        assert_eq!(received.recv().await.unwrap(), [count("2/2")]);
+        // Nothing else is woken, so nothing else goes out.
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), received.recv())
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_change_while_a_sync_is_on_its_way_goes_out_after_it() {
+        let values = Arc::new(std::sync::Mutex::new(vec![count("1/2")]));
+        let (wake, _, mut received, gate) = ui_data_sync(values.clone());
+
+        wake.notify_one();
+        // The server has not taken the first values yet when the manager changes them.
+        tokio::task::yield_now().await;
+        *values.lock().unwrap() = vec![count("2/2")];
+        wake.notify_one();
+        gate.add_permits(10);
+
+        assert_eq!(received.recv().await.unwrap(), [count("1/2")]);
+        assert_eq!(received.recv().await.unwrap(), [count("2/2")]);
+    }
+
+    #[tokio::test]
+    async fn a_reset_sends_every_value_again() {
+        let values = Arc::new(std::sync::Mutex::new(vec![count("1/2")]));
+        let (wake, reset, mut received, gate) = ui_data_sync(values);
+        gate.add_permits(10);
+
+        wake.notify_one();
+        assert_eq!(received.recv().await.unwrap(), [count("1/2")]);
+
+        wake.notify_one();
+        assert_eq!(received.recv().await.unwrap(), []);
+
+        reset.store(true, Ordering::Relaxed);
+        wake.notify_one();
+        assert_eq!(received.recv().await.unwrap(), [count("1/2")]);
     }
 }
