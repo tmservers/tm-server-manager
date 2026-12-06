@@ -25,6 +25,7 @@ tm-mode-driver.workspace = true
 tm-mode-driver-manialinks.workspace = true
 
 dotenvy.workspace = true
+dxr.workspace = true
 
 #takumi.workspace = true
 

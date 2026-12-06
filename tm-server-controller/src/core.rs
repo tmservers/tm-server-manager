@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::io::Cursor;
 use std::ops::Deref;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::{Buf, BytesMut};
 use dashmap::DashMap;
@@ -10,12 +11,19 @@ use dxr::{Fault, MethodCall, MethodResponse, TryFromValue, TryToParams, Value};
 use tachyonix::Sender;
 use thiserror::Error;
 use tm_server_types::event::Event;
-use tokio::io::{self, AsyncReadExt, AsyncWriteExt, BufWriter, ReadHalf, WriteHalf};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::{broadcast, oneshot};
-use tracing::{error, info};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::{Mutex, OwnedMutexGuard, broadcast, oneshot, watch};
+use tracing::{error, info, warn};
 
 use crate::method::TypeMethodCall;
+
+/// How long the server may take to send the GBXRemote handshake after the TCP connection is open.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+
+const HANDSHAKE: &[u8] = b"GBXRemote 2";
 
 #[derive(Debug)]
 struct GbxPacket {
@@ -47,10 +55,12 @@ impl GbxPacket {
     }
 }
 
+type Responder = oneshot::Sender<Result<MethodResponse, dxr::Error>>;
+
 #[derive(Debug)]
 struct GbxMessage {
     content: String,
-    responder: oneshot::Sender<Result<MethodResponse, dxr::Error>>,
+    responder: Responder,
 }
 
 /// Associates all events to a channel.
@@ -94,239 +104,201 @@ impl RegisiteredCallbacks {
     }
 }
 
+/// Everything events get delivered to. Outlives single connections so subscriptions survive a reconnect.
+#[derive(Clone, Debug)]
+struct EventSinks {
+    global: broadcast::Sender<Arc<Event>>,
+    registered: RegisiteredCallbacks,
+}
+
+impl EventSinks {
+    fn dispatch(&self, body: &str) {
+        match parse_callback(body) {
+            Ok(Some((name, event))) => {
+                let event = Arc::new(event);
+                // Having no global listener is fine, so a failed send is not an error.
+                _ = self.global.send(event.clone());
+                self.registered.send(&name, event);
+            }
+            Ok(None) => {}
+            Err(error) => error!("Could not parse callback from the server: {error}"),
+        }
+    }
+}
+
+/// Parses a callback into its name and typed event. Returns `None` for events that are not typed yet.
+fn parse_callback(body: &str) -> Result<Option<(String, Event)>, String> {
+    let callback = MethodCall::from_xml(body).map_err(|e| format!("invalid callback: {e}"))?;
+    let name = callback.name.to_string();
+
+    // Event from the ModeScript extension which is the newer counterpart to the legacy events.
+    if name == "ManiaPlanet.ModeScriptCallbackArray" {
+        let [script_name, values, ..] = callback.params.as_slice() else {
+            return Err("ModeScript callback is missing parameters".into());
+        };
+        let script_name = String::try_from_value(script_name).map_err(|e| e.to_string())?;
+        let values = Vec::<Value>::try_from_value(values).map_err(|e| e.to_string())?;
+        let body = values
+            .first()
+            .ok_or_else(|| format!("ModeScript callback {script_name} has no body"))?;
+        let body = String::try_from_value(body).map_err(|e| e.to_string())?;
+
+        tracing::debug!("Received callback new. Name: {script_name}, Body: {body:?}");
+
+        // Parse the event to make it fully typed.
+        let event = Event::from_modescript(&script_name, body)
+            .map_err(|e| format!("could not deserialize ModeScript event {script_name}: {e:?}"))?;
+        Ok(event.map(|event| (script_name, event)))
+    } else {
+        tracing::debug!(
+            "Received callback old. Name: {:?} , Body: {:?}",
+            name,
+            callback.params
+        );
+        let event = Event::from_legacy(&name, callback.params)
+            .map_err(|e| format!("could not deserialize legacy event {name}: {e:?}"))?;
+        Ok(event.map(|event| (name, event)))
+    }
+}
+
+/// Whether the client currently has a connection to the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectionState {
+    Connected,
+    Disconnected(DisconnectReason),
+}
+
+/// Why a connection to the server ended.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum DisconnectReason {
+    #[error("the server closed the connection")]
+    Closed,
+    #[error("the server closed the connection in the middle of a message")]
+    ClosedMidMessage,
+    #[error("reading from the server failed: {0}")]
+    Read(String),
+    #[error("writing to the server failed: {0}")]
+    Write(String),
+}
+
 /// Interact with a server through xml-rpc.
 /// Implemented with separate read and write threads.
 /// Events will also execute as separate tokio tasks.
 /// Interaction should be fully typed and can be achieved by importing trait from the types module.
-#[derive(Debug)]
+///
+/// When the connection drops, pending and new calls fail with [`ClientError::Disconnected`]
+/// and [`TrackmaniaServer::reconnect`] opens a new one. Registered event handlers stay in place.
 pub struct TrackmaniaServer {
+    url: String,
+
     /// Handler to reach the write thread and pass a message to the server.
     message_sender: Sender<GbxMessage>,
 
-    /// Associates a handler value with a oneshot channel to correctly receive the response.
-    response_mapping: Arc<DashMap<u32, oneshot::Sender<Result<MethodResponse, dxr::Error>>>>,
+    /// Queue of messages to write. Locked by the task driving the current connection.
+    outbox: Arc<Mutex<tachyonix::Receiver<GbxMessage>>>,
 
-    /// Subscriptions to the global_callback receive every event raised on the server.
-    global_callback: broadcast::Receiver<Arc<Event>>,
+    events: EventSinks,
 
-    /// Allows to subscribe to specific callbacks.
-    registered_callbacks: RegisiteredCallbacks,
+    state: Arc<watch::Sender<ConnectionState>>,
+
+    /// Serializes reconnect attempts.
+    reconnecting: Mutex<()>,
+}
+
+impl std::fmt::Debug for TrackmaniaServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TrackmaniaServer")
+            .field("url", &self.url)
+            .field("state", &*self.state.borrow())
+            .finish_non_exhaustive()
+    }
 }
 
 impl TrackmaniaServer {
     pub async fn new(url: impl Into<String>) -> Result<Self, ClientError> {
-        let stream = BufWriter::new(TcpStream::connect(url.into()).await.map_err(|e| {
-            ClientError::Connection {
-                error: e.to_string(),
-            }
-        })?);
+        let url = url.into();
+        let stream = open(&url).await?;
 
-        let (mut reader, writer) = io::split(stream);
-
-        // Expect the "GbxRemote 2" handshake message.
-        let mut buf = vec![0; 15];
-        let read = reader
-            .read(&mut buf)
-            .await
-            .map_err(|e| ClientError::Connection {
-                error: e.to_string(),
-            })?;
-
-        if read != 15 {
-            return Err(ClientError::Connection {
-                error: format!("Expected 15 bytes got {}", read),
-            });
-        }
-
-        let size = u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]);
-        let call = String::from_utf8(buf[4..((size + 4) as usize)].to_vec()).unwrap();
-
-        if call != "GBXRemote 2" {
-            return Err(ClientError::Connection {
-                error: format!("Expected handshake of value: GMXRemote 2 got: {}", call),
-            });
-        }
-
-        info!("Connected to: {call}");
-
-        let (sender, rx) = tachyonix::channel::<GbxMessage>(128);
+        let (message_sender, outbox) = tachyonix::channel::<GbxMessage>(128);
 
         // With many players trackmania can dump a shitload of events so the capacity is very large to prevent overflows.
-        let (global_callback_sender, global_callback) = broadcast::channel(500);
+        let (global, _) = broadcast::channel(500);
 
         let client = Self {
-            global_callback,
-            message_sender: sender,
-            response_mapping: Arc::new(DashMap::new()),
-
-            registered_callbacks: RegisiteredCallbacks::new(),
+            url,
+            message_sender,
+            outbox: Arc::new(Mutex::new(outbox)),
+            events: EventSinks {
+                global,
+                registered: RegisiteredCallbacks::new(),
+            },
+            state: Arc::new(watch::Sender::new(ConnectionState::Connected)),
+            reconnecting: Mutex::new(()),
         };
 
-        let writer_response = client.response_mapping.clone();
-        Self::setup_write_loop(rx, writer, writer_response);
+        let outbox = client.outbox.clone().lock_owned().await;
+        client.start_connection(stream, outbox);
 
-        let reader_response = client.response_mapping.clone();
-        let registered_callbacks = client.registered_callbacks.clone();
-        Self::setup_read_loop(
-            reader_response,
-            registered_callbacks,
-            global_callback_sender,
-            reader,
-        );
         Ok(client)
     }
 
-    /// Internal helper to setup the thread which is responsible for sending messages to the server.
-    fn setup_write_loop(
-        mut write_request: tachyonix::Receiver<GbxMessage>,
-        mut writer: WriteHalf<BufWriter<TcpStream>>,
-        writer_response: Arc<DashMap<u32, oneshot::Sender<Result<MethodResponse, dxr::Error>>>>,
-    ) {
-        tokio::spawn(async move {
-            let mut handler = 0x80000000u32;
+    /// Opens a new connection after the previous one ended. Does nothing while still connected.
+    pub async fn reconnect(&self) -> Result<(), ClientError> {
+        let _reconnecting = self.reconnecting.lock().await;
+        if self.is_connected() {
+            return Ok(());
+        }
 
-            // Start receiving messages and only stop when all senders get out of scope.
-            while let Ok(message) = write_request.recv().await {
-                // Increment the handler before each method call
-                handler += 1;
+        let stream = open(&self.url).await?;
 
-                // Since GbxRemote packets expect little endian write them out.
-                writer
-                    .write_u32_le(message.content.len() as u32)
-                    .await
-                    .unwrap();
-                writer.write_u32_le(handler).await.unwrap();
+        // Waits for the task of the previous connection to let go of the queue.
+        let outbox = self.outbox.clone().lock_owned().await;
+        self.start_connection(stream, outbox);
 
-                // The body of the packet.
-                writer.write_all(message.content.as_bytes()).await.unwrap();
-
-                let _ = writer.flush().await;
-                writer_response.insert(handler, message.responder);
-
-                tracing::debug!("Sent a method call {handler}: {:?}", message.content);
-            }
-        });
+        Ok(())
     }
 
-    /// Internal helper to setup the thread which is responsible for receiving messages (method call responses and events) from the server.
-    fn setup_read_loop(
-        reader_response: Arc<DashMap<u32, oneshot::Sender<Result<MethodResponse, dxr::Error>>>>,
-        registered_callbacks: RegisiteredCallbacks,
-        global_callback_sender: broadcast::Sender<Arc<Event>>,
-        mut reader: ReadHalf<BufWriter<TcpStream>>,
+    pub fn is_connected(&self) -> bool {
+        *self.state.borrow() == ConnectionState::Connected
+    }
+
+    /// Follows the connection state as it changes.
+    pub fn connection_state(&self) -> watch::Receiver<ConnectionState> {
+        self.state.subscribe()
+    }
+
+    /// Resolves once the current connection is lost, with the reason why.
+    pub async fn disconnected(&self) -> DisconnectReason {
+        let mut state = self.state.subscribe();
+        loop {
+            if let ConnectionState::Disconnected(reason) = &*state.borrow_and_update() {
+                return reason.clone();
+            }
+            // Cannot fail because `self` keeps the sender alive.
+            _ = state.changed().await;
+        }
+    }
+
+    fn start_connection(
+        &self,
+        stream: TcpStream,
+        outbox: OwnedMutexGuard<tachyonix::Receiver<GbxMessage>>,
     ) {
-        tokio::spawn(async move {
-            let mut buffer: BytesMut = BytesMut::with_capacity(1024);
+        // Set before the task starts so a connection that fails right away cannot be overwritten as connected.
+        self.state.send_replace(ConnectionState::Connected);
+        info!("Connected to the Trackmania server at {}.", self.url);
 
-            /// Ensures only complete messages get passed as a valid packet and keeps the buffer in check.
-            fn parse_packet(buffer: &mut BytesMut) -> Option<GbxPacket> {
-                let mut cursor = Cursor::new(&buffer[..]);
-
-                if let Ok(packet) = GbxPacket::parse(&mut cursor) {
-                    buffer.advance(cursor.position() as usize);
-
-                    // Return the frame to the caller.
-                    Some(packet)
-                } else {
-                    None
-                }
-            }
-
-            // The main reading loop continously receiveing messages from the server.
-            loop {
-                // When we succeed parsing a packet...
-                while let Some(packet) = parse_packet(&mut buffer) {
-                    //check if this is a method response we are waiting for.
-                    if packet.is_method_response() {
-                        let (id, response_sender) =
-                            reader_response.remove(&packet.handler).unwrap();
-                        let response = MethodResponse::from_xml(&packet.body);
-                        tracing::debug!("Received a response to a method call{id}: {response:?}");
-                        _ = response_sender.send(response);
-                    } else {
-                        // if its not a method response it must be an event.
-                        let callback = MethodCall::from_xml(&packet.body).unwrap();
-                        let mut callback_name = callback.name;
-                        // Event from the ModeScript extension which is the newer counterpart to the legacy events.
-                        let event = if callback_name == "ManiaPlanet.ModeScriptCallbackArray" {
-                            let params = callback.params;
-                            callback_name = String::try_from_value(&params[0]).unwrap().into();
-
-                            let value = Vec::<Value>::try_from_value(&params[1]).unwrap();
-                            let modescript_callback_body =
-                                String::try_from_value(&value[0]).unwrap();
-
-                            tracing::debug!(
-                                "Received callback new. Name: {callback_name}, Body: {modescript_callback_body:?}"
-                            );
-
-                            // Parse the event to make it fully typed.
-                            match Event::from_modescript(&callback_name, modescript_callback_body) {
-                                Ok(event) => event,
-                                Err(error) => {
-                                    error!("Could not deserialize ModeScript event: {error:?}");
-                                    None
-                                }
-                            }
-                        } else {
-                            tracing::debug!(
-                                "Received callback old. Name: {:?} , Body: {:?}",
-                                callback_name,
-                                callback.params
-                            );
-                            let params = callback.params;
-                            match Event::from_legacy(&callback_name, params) {
-                                Ok(event) => event,
-                                Err(error) => {
-                                    error!("Could not deserialize Legacy event: {error:?}");
-                                    None
-                                }
-                            }
-                        };
-                        if let Some(event) = event {
-                            // Send the parsed event to all subscribed event handlers.
-                            let event = Arc::new(event);
-                            if let Err(error) = global_callback_sender.send(event.clone()) {
-                                error!("Global Events Listener failed: {:?}", error);
-                            }
-                            registered_callbacks.send(&callback_name, event);
-                        }
-                    }
-                }
-
-                // If we failed parsing a full packet we must have a partial packet.
-                // That means wewait for the another activity on the tcp socket.
-                // If the tcp socket returns 0 it has closed and we disconnect.
-                // Otherwise we loop around and try to parse a full packet again above.
-                match reader.read_buf(&mut buffer).await {
-                    // The remote closed the connection. For this to be a clean
-                    // shutdown, there should be no data in the read buffer. If
-                    // there is, this means that the peer closed the socket while
-                    // sending a frame.
-                    Ok(0) => {
-                        if buffer.is_empty() {
-                            //TODO do not exit the process but instead call closure that users must set on connect.
-                            error!("The Trackmania server ended the connection.");
-                            std::process::exit(1);
-                        } else {
-                            //TODO do not exit the process but instead call closure that users must set on connect.
-                            error!("connection reset by peer");
-                            std::process::exit(1);
-                        }
-                    }
-                    Err(e) => {
-                        error!("The Read loop encountered an error. Aborting. Reason: {e}");
-                        std::process::exit(1)
-                    }
-                    _ => (),
-                }
-            }
-        });
+        tokio::spawn(drive_connection(
+            stream,
+            outbox,
+            self.events.clone(),
+            self.state.clone(),
+        ));
     }
 
     /// Returns a handle that receives every message of the selected event.
     pub fn subscribe<'a>(&'a self, event: impl Into<&'a str>) -> broadcast::Receiver<Arc<Event>> {
-        self.registered_callbacks.get(event.into())
+        self.events.registered.get(event.into())
     }
 
     /// Executes the specified function whenever the specified event is triggered.
@@ -337,10 +309,10 @@ impl TrackmaniaServer {
         for<'a> F: async_fn_traits::AsyncFn1<&'a T, OutputFuture: Send, Output = R>,
         F: Send + Sync + 'static,
     {
-        let mut receiver = self.registered_callbacks.get(event.into());
+        let mut receiver = self.events.registered.get(event.into());
 
         tokio::spawn(async move {
-            while let Ok(event) = receiver.recv().await {
+            while let Some(event) = next_event(&mut receiver).await {
                 execute(Into::<&T>::into(event.deref())).await;
             }
         });
@@ -348,10 +320,10 @@ impl TrackmaniaServer {
 
     /// The specified handler function gets called on every event that the server sends to us.
     pub fn on_event(&self, handle: impl Fn(&Event) + Send + Sync + 'static) {
-        let mut receiver = self.global_callback.resubscribe();
+        let mut receiver = self.events.global.subscribe();
 
         tokio::spawn(async move {
-            while let Ok(event) = receiver.recv().await {
+            while let Some(event) = next_event(&mut receiver).await {
                 handle(&event);
             }
         });
@@ -386,37 +358,210 @@ impl TrackmaniaServer {
         name: Cow<'_, str>,
         params: Vec<Value>,
     ) -> Result<Value, ClientError> {
+        // Fail right away instead of queueing calls nobody will answer.
+        if !self.is_connected() {
+            return Err(ClientError::Disconnected);
+        }
+
         // serialize XML-RPC method call
         let request_xml = MethodCall { name, params }.to_xml()?;
 
         // concatenate the body with the xml header.
         let body = [r#"<?xml version="1.0"?>"#, &request_xml].join("");
 
-        // Obtain the way to send a message to the server.
-        let message_sender = self.message_sender.clone();
+        // Responsible to notify us when the method response is there.
+        // It is dropped without an answer if the connection ends first.
+        let (responder, response) = oneshot::channel();
+        self.message_sender
+            .send(GbxMessage {
+                content: body,
+                responder,
+            })
+            .await
+            .map_err(|_| ClientError::Disconnected)?;
 
-        let response = tokio::spawn(async move {
-            // Responsible to notify us when the method response is there.
-            let (send_me_response, waiting) = oneshot::channel();
-            if let Err(err) = message_sender
-                .send(GbxMessage {
-                    content: body,
-                    responder: send_me_response,
-                })
-                .await
-            {
-                error!("Failed to send GbxMethodCall over sender. {err}")
-            };
-
-            // Wait till we receive the response for the method call.
-            waiting.await
-        })
-        .await
-        //TODO: this should be handled better :(
-        .unwrap()
-        .unwrap();
+        // Wait till we receive the response for the method call.
+        let response = response.await.map_err(|_| ClientError::Disconnected)?;
 
         Ok(response?.value)
+    }
+}
+
+/// Receives the next event, skipping over events missed because the handler fell behind.
+async fn next_event(receiver: &mut broadcast::Receiver<Arc<Event>>) -> Option<Arc<Event>> {
+    loop {
+        match receiver.recv().await {
+            Ok(event) => return Some(event),
+            Err(RecvError::Lagged(missed)) => {
+                warn!("An event handler fell behind and missed {missed} events.")
+            }
+            Err(RecvError::Closed) => return None,
+        }
+    }
+}
+
+/// Opens a TCP connection and checks the GBXRemote handshake.
+async fn open(url: &str) -> Result<TcpStream, ClientError> {
+    let connection_error = |error: std::io::Error| ClientError::Connection {
+        error: error.to_string(),
+    };
+
+    let mut stream = TcpStream::connect(url).await.map_err(connection_error)?;
+
+    let handshake = async {
+        let mut size = [0; 4];
+        stream.read_exact(&mut size).await?;
+        let size = u32::from_le_bytes(size) as usize;
+        if size != HANDSHAKE.len() {
+            return Ok(Err(format!("unexpected handshake length {size}")));
+        }
+        let mut name = vec![0; size];
+        stream.read_exact(&mut name).await?;
+        Ok::<_, std::io::Error>(if name == HANDSHAKE {
+            Ok(())
+        } else {
+            Err(format!(
+                "expected handshake GBXRemote 2 got: {}",
+                String::from_utf8_lossy(&name)
+            ))
+        })
+    };
+
+    match tokio::time::timeout(HANDSHAKE_TIMEOUT, handshake).await {
+        Err(_) => Err(ClientError::Connection {
+            error: "timed out waiting for the GBXRemote handshake".into(),
+        }),
+        Ok(Err(error)) => Err(connection_error(error)),
+        Ok(Ok(Err(error))) => Err(ClientError::Connection { error }),
+        Ok(Ok(Ok(()))) => Ok(stream),
+    }
+}
+
+/// Writes queued messages and reads responses and events until the connection ends,
+/// then fails everything still waiting on it and marks the server as disconnected.
+async fn drive_connection(
+    stream: TcpStream,
+    mut outbox: OwnedMutexGuard<tachyonix::Receiver<GbxMessage>>,
+    events: EventSinks,
+    state: Arc<watch::Sender<ConnectionState>>,
+) {
+    let (reader, mut writer) = stream.into_split();
+
+    // Responders of sent calls by their handler. Scoped to this connection.
+    let pending: Arc<DashMap<u32, Responder>> = Arc::new(DashMap::new());
+
+    let mut read_task = tokio::spawn(read_loop(reader, pending.clone(), events));
+
+    let mut handler = 0x80000000u32;
+    let reason = loop {
+        tokio::select! {
+            joined = &mut read_task => {
+                break joined.unwrap_or_else(|error| {
+                    DisconnectReason::Read(format!("the read loop failed: {error}"))
+                });
+            }
+            message = outbox.recv() => {
+                // Every sender is gone, so the client was dropped and nobody is left to notify.
+                let Ok(message) = message else {
+                    read_task.abort();
+                    return;
+                };
+
+                // Increment the handler before each method call. Responses use handlers above 0x80000000.
+                handler = handler.checked_add(1).unwrap_or(0x80000001);
+
+                // Registered before writing so a fast response always finds its responder.
+                pending.insert(handler, message.responder);
+
+                if let Err(error) = write_packet(&mut writer, handler, &message.content).await {
+                    read_task.abort();
+                    break DisconnectReason::Write(error.to_string());
+                }
+
+                tracing::debug!("Sent a method call {handler}: {:?}", message.content);
+            }
+        }
+    };
+
+    error!("Lost the connection to the Trackmania server: {reason}");
+    state.send_replace(ConnectionState::Disconnected(reason));
+
+    // Dropping the responders fails the calls waiting on them with `ClientError::Disconnected`.
+    pending.clear();
+    while let Ok(message) = outbox.try_recv() {
+        drop(message);
+    }
+}
+
+async fn write_packet(
+    writer: &mut OwnedWriteHalf,
+    handler: u32,
+    body: &str,
+) -> std::io::Result<()> {
+    // Since GbxRemote packets expect little endian write them out.
+    let mut packet = Vec::with_capacity(8 + body.len());
+    packet.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    packet.extend_from_slice(&handler.to_le_bytes());
+    packet.extend_from_slice(body.as_bytes());
+    writer.write_all(&packet).await
+}
+
+/// Receives method call responses and events from the server until the connection ends.
+async fn read_loop(
+    mut reader: OwnedReadHalf,
+    pending: Arc<DashMap<u32, Responder>>,
+    events: EventSinks,
+) -> DisconnectReason {
+    let mut buffer: BytesMut = BytesMut::with_capacity(1024);
+
+    /// Ensures only complete messages get passed as a valid packet and keeps the buffer in check.
+    fn parse_packet(buffer: &mut BytesMut) -> Option<GbxPacket> {
+        let mut cursor = Cursor::new(&buffer[..]);
+
+        if let Ok(packet) = GbxPacket::parse(&mut cursor) {
+            buffer.advance(cursor.position() as usize);
+
+            // Return the frame to the caller.
+            Some(packet)
+        } else {
+            None
+        }
+    }
+
+    loop {
+        while let Some(packet) = parse_packet(&mut buffer) {
+            if packet.is_method_response() {
+                let Some((_, responder)) = pending.remove(&packet.handler) else {
+                    warn!(
+                        "Received a response for unknown method call {}.",
+                        packet.handler
+                    );
+                    continue;
+                };
+                let response = MethodResponse::from_xml(&packet.body);
+                tracing::debug!(
+                    "Received a response to a method call {}: {response:?}",
+                    packet.handler
+                );
+                _ = responder.send(response);
+            } else {
+                // if its not a method response it must be an event.
+                events.dispatch(&packet.body);
+            }
+        }
+
+        // If we failed parsing a full packet we must have a partial packet.
+        // That means we wait for another activity on the tcp socket.
+        match reader.read_buf(&mut buffer).await {
+            // The remote closed the connection. For this to be a clean
+            // shutdown, there should be no data in the read buffer. If
+            // there is, this means that the peer closed the socket while
+            // sending a frame.
+            Ok(0) if buffer.is_empty() => return DisconnectReason::Closed,
+            Ok(0) => return DisconnectReason::ClosedMidMessage,
+            Err(error) => return DisconnectReason::Read(error.to_string()),
+            Ok(_) => (),
+        }
     }
 }
 
@@ -443,6 +588,9 @@ pub enum ClientError {
         /// XML-RPC parsing error.
         error: String,
     },
+    /// The call was not answered because there is no connection to the server.
+    #[error("not connected to the Trackmania server")]
+    Disconnected,
 }
 
 #[allow(unused)]
@@ -453,5 +601,160 @@ impl ClientError {
 
     fn rpc(error: dxr::Error) -> Self {
         ClientError::RPC { error }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use tm_server_types::event::Event;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::mpsc;
+    use tokio::time::timeout;
+
+    use super::{ClientError, DisconnectReason, TrackmaniaServer};
+
+    const LIMIT: Duration = Duration::from_secs(5);
+
+    /// Stands in for a Trackmania server on a local port.
+    struct FakeServer {
+        listener: TcpListener,
+    }
+
+    impl FakeServer {
+        async fn start() -> (Self, String) {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = listener.local_addr().unwrap().to_string();
+            (Self { listener }, url)
+        }
+
+        async fn accept(&self) -> FakeConnection {
+            let (mut stream, _) = timeout(LIMIT, self.listener.accept())
+                .await
+                .unwrap()
+                .unwrap();
+            stream.write_all(&11u32.to_le_bytes()).await.unwrap();
+            stream.write_all(b"GBXRemote 2").await.unwrap();
+            FakeConnection(stream)
+        }
+    }
+
+    struct FakeConnection(TcpStream);
+
+    impl FakeConnection {
+        /// Reads the next method call and returns its handler.
+        async fn read_call(&mut self) -> u32 {
+            let size = timeout(LIMIT, self.0.read_u32_le()).await.unwrap().unwrap();
+            let handler = self.0.read_u32_le().await.unwrap();
+            let mut body = vec![0; size as usize];
+            self.0.read_exact(&mut body).await.unwrap();
+            handler
+        }
+
+        async fn send(&mut self, handler: u32, body: &str) {
+            self.0
+                .write_all(&(body.len() as u32).to_le_bytes())
+                .await
+                .unwrap();
+            self.0.write_all(&handler.to_le_bytes()).await.unwrap();
+            self.0.write_all(body.as_bytes()).await.unwrap();
+        }
+
+        async fn respond_true(&mut self, handler: u32) {
+            self.send(
+                handler,
+                r#"<?xml version="1.0" encoding="UTF-8"?><methodResponse><params><param><value><boolean>1</boolean></value></param></params></methodResponse>"#,
+            )
+            .await;
+        }
+
+        async fn send_chat_callback(&mut self) {
+            self.send(
+                0,
+                r#"<?xml version="1.0" encoding="UTF-8"?><methodCall><methodName>ManiaPlanet.PlayerChat</methodName><params><param><value><i4>0</i4></value></param><param><value><string>AAAAAAAAAAAAAAAAAAAAAA</string></value></param><param><value><string>hi</string></value></param><param><value><boolean>0</boolean></value></param><param><value><i4>0</i4></value></param></params></methodCall>"#,
+            )
+            .await;
+        }
+    }
+
+    async fn call(server: &TrackmaniaServer) -> Result<bool, ClientError> {
+        timeout(LIMIT, server.call("EnableCallbacks", true))
+            .await
+            .expect("call did not finish")
+    }
+
+    #[tokio::test]
+    async fn lost_connection_fails_pending_and_later_calls() {
+        let (fake, url) = FakeServer::start().await;
+        let (server, mut connection) = tokio::join!(
+            async { TrackmaniaServer::new(url).await.unwrap() },
+            fake.accept()
+        );
+
+        let (result, ()) = tokio::join!(call(&server), async {
+            connection.read_call().await;
+            drop(connection);
+        });
+
+        assert!(matches!(result, Err(ClientError::Disconnected)));
+        assert_eq!(
+            timeout(LIMIT, server.disconnected()).await.unwrap(),
+            DisconnectReason::Closed
+        );
+        assert!(matches!(
+            call(&server).await,
+            Err(ClientError::Disconnected)
+        ));
+    }
+
+    #[tokio::test]
+    async fn reconnect_keeps_event_handlers_and_serves_calls() {
+        let (fake, url) = FakeServer::start().await;
+        let (server, connection) = tokio::join!(
+            async { TrackmaniaServer::new(url).await.unwrap() },
+            fake.accept()
+        );
+
+        let (events, mut received) = mpsc::unbounded_channel::<Arc<Event>>();
+        server.on_event(move |event| {
+            _ = events.send(Arc::new(event.clone()));
+        });
+
+        drop(connection);
+        timeout(LIMIT, server.disconnected()).await.unwrap();
+
+        let (reconnected, mut connection) = tokio::join!(server.reconnect(), fake.accept());
+        reconnected.unwrap();
+        assert!(server.is_connected());
+
+        connection.send_chat_callback().await;
+        let event = timeout(LIMIT, received.recv()).await.unwrap().unwrap();
+        assert!(matches!(&*event, Event::PlayerChat(chat) if chat.text == "hi"));
+
+        let (result, ()) = tokio::join!(call(&server), async {
+            let handler = connection.read_call().await;
+            connection.respond_true(handler).await;
+        });
+        assert!(result.unwrap());
+    }
+
+    #[tokio::test]
+    async fn malformed_callback_keeps_connection() {
+        let (fake, url) = FakeServer::start().await;
+        let (server, mut connection) = tokio::join!(
+            async { TrackmaniaServer::new(url).await.unwrap() },
+            fake.accept()
+        );
+
+        connection.send(0, "<methodCall>broken").await;
+
+        let (result, ()) = tokio::join!(call(&server), async {
+            let handler = connection.read_call().await;
+            connection.respond_true(handler).await;
+        });
+        assert!(result.unwrap());
     }
 }
