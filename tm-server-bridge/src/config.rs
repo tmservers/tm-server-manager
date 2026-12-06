@@ -61,6 +61,16 @@ pub fn metadata_update(_: &EventContext, new_metadata: &EventRawServerState) {
     });
 }
 
+/// Applies the last received configuration again, e.g. after the server restarted.
+pub async fn reapply_config() {
+    let Some(metadata) = SERVER_METADATA.get() else {
+        tracing::info!("No configuration received yet, so there is nothing to re-apply.");
+        return;
+    };
+    let metadata = metadata.lock().await.clone();
+    load_new_config(&metadata).await;
+}
+
 async fn load_new_config(new_metadata: &EventRawServerState) {
     let server = TRACKMANIA.get().unwrap();
 

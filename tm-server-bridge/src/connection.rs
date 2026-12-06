@@ -181,7 +181,12 @@ impl MyDbConnection {
             .raw_server_player_destination()
             .on_insert(|_, _| check_players_have_destination());
 
-        sync_players().await;
+        if let Err(error) = sync_players().await {
+            tracing::error!(
+                "Failed to fetch the player list and thus could not synchronize the server state. Reason: {error}"
+            );
+            return false;
+        }
 
         true
     }
