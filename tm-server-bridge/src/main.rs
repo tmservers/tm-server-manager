@@ -19,6 +19,7 @@ mod chat;
 mod config;
 mod connection;
 mod driver;
+mod embedded;
 mod fatal;
 mod methods;
 mod state;
@@ -79,6 +80,7 @@ async fn main() -> ExitCode {
     tokio::select! {
         _ = shutdown_signal() => {
             tracing::info!("Shutting down.");
+            embedded::stop().await;
             ExitCode::SUCCESS
         }
         result = run(fatal_errors) => {
@@ -103,18 +105,25 @@ async fn run(mut fatal_errors: mpsc::UnboundedReceiver<Fatal>) -> Result<Infalli
             "TM_ACCOUNT_ID is not a valid account id: {error}"
         )));
     }
-    let tm_server_url = required(
-        "TM_SERVER_URL",
-        "This is needed to connect to the Trackmania server.",
-    )?;
+    let mode = embedded::Mode::from_env()?;
 
+    let superadmin_password = match std::env::var("TM_SUPERADMIN_PASSWORD") {
+        Ok(password) if !password.is_empty() => password,
+        // Only the bridge talks to the embedded server, so nobody needs to know it.
+        _ if mode == embedded::Mode::Embedded => embedded::random_password(),
+        _ => "SuperAdmin".into(),
+    };
     let connect_settings = ConnectSettings {
-        superadmin_password: std::env::var("TM_SUPERADMIN_PASSWORD").unwrap_or("SuperAdmin".into()),
+        superadmin_password,
         timeout: Duration::from_secs(seconds("TM_CONNECT_TIMEOUT", 120)?),
     };
 
+    let default_files = match mode {
+        embedded::Mode::External => "./UserData",
+        embedded::Mode::Embedded => "/server/UserData",
+    };
     let files =
-        TRACKMANIA_FILES.get_or_init(|| std::env::var("TM_FILES").unwrap_or("./UserData".into()));
+        TRACKMANIA_FILES.get_or_init(|| optional("TM_FILES").unwrap_or(default_files.into()));
 
     if !std::fs::exists(files).is_ok_and(|b| b) {
         return Err(Fatal::Config(format!(
@@ -129,6 +138,30 @@ async fn run(mut fatal_errors: mpsc::UnboundedReceiver<Fatal>) -> Result<Infalli
             "Could not create the scripts directory. Perhaps you are missing permissions? Reason: {error}"
         )));
     }
+
+    let tm_server_url = match mode {
+        embedded::Mode::External => required(
+            "TM_SERVER_URL",
+            "This is needed to connect to the Trackmania server.",
+        )?,
+        embedded::Mode::Embedded => {
+            let settings = embedded::Settings {
+                server_dir: optional("TM_SERVER_DIR").unwrap_or("/server".into()).into(),
+                user_data: files.into(),
+                server_name: optional("TM_SERVER_NAME").unwrap_or(tm_server_login.clone()),
+                login: tm_server_login.clone(),
+                password: tm_server_password.clone(),
+                superadmin_password: connect_settings.superadmin_password.clone(),
+                server_port: port("TM_SERVER_PORT", 2350)?,
+                xmlrpc_port: port("TM_XMLRPC_PORT", 5000)?,
+                force_ip_address: optional("TM_FORCE_IP_ADDRESS").unwrap_or_default(),
+            };
+            let url = optional("TM_SERVER_URL").unwrap_or(settings.xmlrpc_url());
+            // Started first because the server takes a while to boot.
+            embedded::start(settings)?;
+            url
+        }
+    };
 
     {
         //Initialize the NadeoClient
@@ -161,6 +194,9 @@ async fn run(mut fatal_errors: mpsc::UnboundedReceiver<Fatal>) -> Result<Infalli
     setup_chat().await;
 
     trackmania::supervise(connect_settings, started_at);
+    if mode == embedded::Mode::Embedded {
+        embedded::start_watchdog();
+    }
 
     Err(fatal_errors.recv().await.unwrap_or_else(|| {
         Fatal::Runtime("The channel for fatal errors closed unexpectedly.".into())
@@ -176,6 +212,23 @@ fn required(name: &str, hint: &str) -> Result<String, Fatal> {
                 .trim_end()
                 .to_string(),
         )),
+    }
+}
+
+/// Reads an optional environment variable. Set but empty counts as not set.
+fn optional(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+/// Reads an optional environment variable holding a port.
+fn port(name: &str, default: u16) -> Result<u16, Fatal> {
+    match optional(name) {
+        Some(value) => value.trim().parse().map_err(|_| {
+            Fatal::Config(format!(
+                "Environment variable {name} must be a port number, got: {value}"
+            ))
+        }),
+        None => Ok(default),
     }
 }
 
