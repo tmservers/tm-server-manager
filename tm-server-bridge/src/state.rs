@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use spacetimedb_sdk::{Table, Uuid};
 use tm_server_controller::{
+    ClientError,
     callbacks::TypedCallbacks,
     method::{ModeScriptMethodsXmlRpc, XmlRpcMethods},
 };
@@ -22,6 +23,23 @@ pub async fn setup_state_synchronization() {
 
     // Sync all events to spacetimedb.
     server.on_event(|event| {
+        crate::driver::driver_event(event);
+        // What players do in manialinks reaches the manager parsed, by the driver.
+        if let tm_server_controller::event::Event::DriverUiEvent(_) = event {
+            return;
+        }
+        // A driver match streams its races as records of its driver.
+        if crate::driver::driver_active()
+            && matches!(
+                event,
+                tm_server_controller::event::Event::StartLine(_)
+                    | tm_server_controller::event::Event::WayPoint(_)
+                    | tm_server_controller::event::Event::Respawn(_)
+                    | tm_server_controller::event::Event::GiveUp(_)
+            )
+        {
+            return;
+        }
         let spacetime = SPACETIME.read();
         if spacetime
             .reducers
@@ -188,33 +206,27 @@ pub async fn setup_state_synchronization() {
 }
 
 /// Synchronizes all the state already present on the server with spacetime db.
-pub(super) async fn sync_players() {
+pub(super) async fn sync_players() -> Result<(), ClientError> {
     let server = TRACKMANIA.get().unwrap();
     let spacetime = SPACETIME.read();
-    if let Ok(players) = server.get_player_list().await {
-        for player in players {
-            // This is the server itself so skip the sync.
-            if player.flags & 0b100000 != 0 {
-                continue;
-            }
-
-            //TODO investigate spectator status return again.
-            if player.spectator_status == 0 {
-                _ = spacetime
-                    .reducers
-                    .raw_server_player_add(Uuid::parse_str(&player.account_id).unwrap(), false);
-            } else {
-                _ = spacetime
-                    .reducers
-                    .raw_server_player_add(Uuid::parse_str(&player.account_id).unwrap(), true);
-            }
+    for player in server.get_player_list().await? {
+        // This is the server itself so skip the sync.
+        if player.flags & 0b100000 != 0 {
+            continue;
         }
-    } else {
-        tracing::error!(
-            "Failed to fetch the player list and thus could not syncronize server state! Aborting.."
-        );
-        std::process::exit(1)
+
+        //TODO investigate spectator status return again.
+        if player.spectator_status == 0 {
+            _ = spacetime
+                .reducers
+                .raw_server_player_add(Uuid::parse_str(&player.account_id).unwrap(), false);
+        } else {
+            _ = spacetime
+                .reducers
+                .raw_server_player_add(Uuid::parse_str(&player.account_id).unwrap(), true);
+        }
     }
+    Ok(())
 }
 
 pub fn check_allowed_players() {

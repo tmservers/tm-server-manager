@@ -15,6 +15,33 @@ This has a few advantages:
 - `tm-server-manager-api-{ts|rs|cs}`: Houses the generated types from tm-server-manager in its own package to have a strong versioned dependency for clients developed for the project.
 
 # Docker Compose Example to connect a server.
+The simplest way is `tmservers-aio`, one container with the bridge and a Trackmania server.
+The server in it is patched to accept maps over the usual ~7 MB limit.
+```yml
+services:
+  tm1:
+    image: kistz/tmservers-aio:latest
+    restart: unless-stopped
+    ports:
+      - 2350:2350/udp
+      - 2350:2350/tcp
+    environment:
+      # The dedicated server account, from https://www.trackmania.com/player/dedicated-servers
+      TM_MASTERSERVER_LOGIN: ''
+      TM_MASTERSERVER_PASSWORD: ''
+      # The account_id under which your server will be available. (can be obtained from trackmania.io)
+      TM_ACCOUNT_ID: ''
+      # Optional: TM_SERVER_NAME, TM_SERVER_PORT (2350), TM_FORCE_IP_ADDRESS
+    volumes:
+      - UserData:/server/UserData
+
+volumes:
+    UserData: {}
+```
+The bridge writes the server config on every start, restarts the server when it crashes or hangs and
+keeps XML-RPC inside the container. If you change `TM_SERVER_PORT`, publish that port instead.
+
+To run the server yourself, use the bridge on its own next to it:
 ```yml
 services:
   # The standard trackmania server.
