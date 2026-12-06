@@ -520,3 +520,271 @@ pub fn random_password() -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEMPLATE: &str = "\u{feff}<?xml version=\"1.0\" encoding=\"utf-8\" ?>
+<dedicated>
+	<authorization_levels>
+		<level>
+			<name>SuperAdmin</name>
+			<password>SuperAdmin</password>
+		</level>
+		<level>
+			<name>Admin</name>
+			<password>Admin</password>
+		</level>
+		<level>
+			<name>User</name>
+			<password>User</password>
+		</level>
+	</authorization_levels>
+	<masterserver_account>
+		<login></login>
+		<password></password>
+	</masterserver_account>
+	<server_options>
+		<name></name>
+		<password></password>
+	</server_options>
+	<system_config>
+		<force_ip_address></force_ip_address>
+		<server_port>2350</server_port>
+		<bind_ip_address></bind_ip_address>
+		<xmlrpc_port>5000</xmlrpc_port>
+		<xmlrpc_allowremote>True</xmlrpc_allowremote>			<!-- comment -->
+	</system_config>
+</dedicated>
+";
+
+    fn settings() -> Settings {
+        Settings {
+            server_dir: "/server".into(),
+            user_data: "/server/UserData".into(),
+            login: "my_login".into(),
+            password: "pa<ss>&\"word".into(),
+            superadmin_password: "secret".into(),
+            server_name: "Cup Server".into(),
+            server_port: 2351,
+            xmlrpc_port: 5001,
+            force_ip_address: String::new(),
+        }
+    }
+
+    fn content<'a>(xml: &'a str, path: &[&str]) -> &'a str {
+        let mut slice = xml;
+        for tag in path {
+            let (start, end) = element_content(slice, tag).unwrap();
+            slice = &slice[start..end];
+        }
+        slice
+    }
+
+    fn level_password<'a>(xml: &'a str, level: &str) -> &'a str {
+        let at = xml.find(&format!("<name>{level}</name>")).unwrap();
+        content(&xml[at..], &["password"])
+    }
+
+    #[test]
+    fn fills_in_the_settings() {
+        let xml = dedicated_cfg(TEMPLATE, &settings()).unwrap();
+        assert_eq!(
+            content(&xml, &["masterserver_account", "login"]),
+            "my_login"
+        );
+        assert_eq!(content(&xml, &["server_options", "name"]), "Cup Server");
+        assert_eq!(content(&xml, &["system_config", "server_port"]), "2351");
+        assert_eq!(content(&xml, &["system_config", "xmlrpc_port"]), "5001");
+        assert_eq!(
+            content(&xml, &["system_config", "xmlrpc_allowremote"]),
+            "False"
+        );
+        // The player password is a different element with the same name and stays empty.
+        assert_eq!(content(&xml, &["server_options", "password"]), "");
+        // Comments and the byte order mark survive.
+        assert!(xml.starts_with('\u{feff}'));
+        assert!(xml.contains("<!-- comment -->"));
+    }
+
+    #[test]
+    fn escapes_values() {
+        let xml = dedicated_cfg(TEMPLATE, &settings()).unwrap();
+        assert_eq!(
+            content(&xml, &["masterserver_account", "password"]),
+            "pa&lt;ss&gt;&amp;&quot;word"
+        );
+    }
+
+    #[test]
+    fn replaces_every_default_password() {
+        let xml = dedicated_cfg(TEMPLATE, &settings()).unwrap();
+        assert_eq!(level_password(&xml, "SuperAdmin"), "secret");
+        let admin = level_password(&xml, "Admin");
+        let user = level_password(&xml, "User");
+        for password in [admin, user] {
+            assert_eq!(password.len(), 32);
+            assert!(password.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+        assert_ne!(admin, user);
+    }
+
+    #[test]
+    fn rewriting_an_existing_config_is_stable() {
+        let once = dedicated_cfg(TEMPLATE, &settings()).unwrap();
+        let twice = dedicated_cfg(&once, &settings()).unwrap();
+        assert_eq!(
+            content(&once, &["masterserver_account", "password"]),
+            content(&twice, &["masterserver_account", "password"])
+        );
+        assert_eq!(level_password(&twice, "SuperAdmin"), "secret");
+    }
+
+    #[test]
+    fn reports_a_missing_element() {
+        let template = TEMPLATE.replace("<xmlrpc_port>5000</xmlrpc_port>", "");
+        let error = dedicated_cfg(&template, &settings()).unwrap_err();
+        assert!(error.contains("system_config><xmlrpc_port"), "{error}");
+    }
+
+    #[test]
+    fn crashes_outside_the_window_are_forgotten() {
+        let window = RestartPolicy::DEFAULT.window;
+        let start = Instant::now();
+        let mut history = CrashHistory::default();
+        assert_eq!(history.record(start, window), 1);
+        assert_eq!(history.record(start + Duration::from_secs(60), window), 2);
+        assert_eq!(history.record(start + Duration::from_secs(120), window), 3);
+        // The first crash is now more than ten minutes ago.
+        assert_eq!(
+            history.record(start + window + Duration::from_secs(1), window),
+            3
+        );
+    }
+
+    #[test]
+    fn restart_backoff_doubles_up_to_a_minute() {
+        let waits: Vec<_> = (1..=8)
+            .map(|n| RestartPolicy::DEFAULT.backoff(n).as_secs())
+            .collect();
+        assert_eq!(waits, [1, 2, 4, 8, 16, 32, 60, 60]);
+    }
+
+    /// A stand-in for the server: a shell script in a temporary server folder.
+    fn fake_server(script: &str) -> (tempdir::Dir, Settings) {
+        let dir = tempdir::Dir::new();
+        let path = dir.0.join("TrackmaniaServer");
+        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let settings = Settings {
+            server_dir: dir.0.clone(),
+            user_data: dir.0.join("UserData"),
+            ..settings()
+        };
+        (dir, settings)
+    }
+
+    fn fast_policy() -> RestartPolicy {
+        RestartPolicy {
+            max_crashes: 3,
+            window: Duration::from_secs(60),
+            first_backoff: Duration::from_millis(10),
+            max_backoff: Duration::from_millis(40),
+        }
+    }
+
+    fn control() -> &'static Control {
+        Box::leak(Box::new(Control::new()))
+    }
+
+    #[tokio::test]
+    async fn a_crash_loop_ends_the_bridge_with_the_server_output() {
+        let mut fatal_errors = fatal::channel();
+        let (dir, settings) = fake_server(
+            "echo started >> \"$0.starts\"; echo 'Loading map'; echo 'boom' >&2; exit 3",
+        );
+        timeout(
+            Duration::from_secs(10),
+            run(settings, fast_policy(), control()),
+        )
+        .await
+        .expect("the supervisor gives up instead of restarting forever");
+
+        let starts = std::fs::read_to_string(dir.0.join("TrackmaniaServer.starts")).unwrap();
+        // Three crashes are tolerated, the fourth ends it.
+        assert_eq!(starts.lines().count(), 4);
+        let Some(Fatal::Runtime(message)) = fatal_errors.try_recv().ok() else {
+            panic!("expected a runtime error to be reported");
+        };
+        assert!(message.contains("crashed 4 times"), "{message}");
+        assert!(message.contains("boom"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn stopping_ends_a_running_server_without_a_restart() {
+        let (dir, settings) = fake_server("echo started >> \"$0.starts\"; exec sleep 60");
+        let control = control();
+        let supervisor = tokio::spawn(run(settings, fast_policy(), control));
+        sleep(Duration::from_millis(300)).await;
+
+        let (done, stopped) = oneshot::channel();
+        control.stop.send(Some(done)).unwrap();
+        timeout(STOP_GRACE + Duration::from_secs(2), stopped)
+            .await
+            .expect("the server is stopped within the grace period")
+            .unwrap();
+        supervisor.await.unwrap();
+
+        let starts = std::fs::read_to_string(dir.0.join("TrackmaniaServer.starts")).unwrap();
+        assert_eq!(starts.lines().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_hung_server_is_killed_and_restarted() {
+        let (dir, settings) = fake_server("echo started >> \"$0.starts\"; exec sleep 60");
+        let control = control();
+        let supervisor = tokio::spawn(run(settings, fast_policy(), control));
+        sleep(Duration::from_millis(300)).await;
+
+        control.kill.notify_one();
+        sleep(Duration::from_millis(500)).await;
+
+        let starts = std::fs::read_to_string(dir.0.join("TrackmaniaServer.starts")).unwrap();
+        assert_eq!(starts.lines().count(), 2);
+        supervisor.abort();
+    }
+
+    /// A temporary folder removed when dropped.
+    mod tempdir {
+        pub struct Dir(pub std::path::PathBuf);
+
+        impl Dir {
+            pub fn new() -> Dir {
+                static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let path = std::env::temp_dir()
+                    .join(format!("tm-bridge-embedded-{}-{n}", std::process::id()));
+                std::fs::create_dir_all(&path).unwrap();
+                Dir(path)
+            }
+        }
+
+        impl Drop for Dir {
+            fn drop(&mut self) {
+                _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+    }
+
+    #[test]
+    fn mode_defaults_to_external() {
+        // Only the parser: reading the real environment would race with other tests.
+        assert!(matches!(Mode::from_env_value(None), Ok(Mode::External)));
+        assert!(matches!(
+            Mode::from_env_value(Some("embedded")),
+            Ok(Mode::Embedded)
+        ));
+        assert!(Mode::from_env_value(Some("Embedded")).is_err());
+    }
+}
