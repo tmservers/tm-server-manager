@@ -23,7 +23,7 @@ use tm_server_types::{
     event::{DRIVER_RECORD_GAP, DriverRecord, DriverTeam, DriverUiEvent, Event},
     method::{DriverCommand, DriverLayer, DriverNetUiData, DriverUiModule},
 };
-use tokio::sync::{Mutex, mpsc::UnboundedSender};
+use tokio::sync::{Mutex, Notify, mpsc::UnboundedSender};
 
 use crate::{SPACETIME, TRACKMANIA};
 
@@ -83,6 +83,12 @@ pub(crate) fn setup_driver() {
     let (outbox, mut out) = tokio::sync::mpsc::unbounded_channel::<Out>();
     std::thread::spawn(move || run(messages, outbox));
     _ = INBOX.set(inbox);
+    tokio::spawn(run_ui_data_sync(
+        &UI_DATA_SYNC,
+        &UI_DATA_RESET,
+        manager_ui_data,
+        send,
+    ));
 
     // One task, so commands and records go out in the order the driver made them.
     tokio::spawn(async move {
@@ -130,8 +136,6 @@ pub(crate) async fn driver_config(config: Option<&DriverConfig>, playlist: Vec<S
         }
     };
     ACTIVE.store(true, Ordering::Relaxed);
-    // The modescript of the config gets every value again.
-    *UI_DATA_SENT.lock().await = BTreeMap::new();
     _ = inbox.send(Message::Start {
         config: config.clone(),
         playlist,
@@ -139,7 +143,8 @@ pub(crate) async fn driver_config(config: Option<&DriverConfig>, playlist: Vec<S
         teams: match_teams(),
         manialinks: server_manialinks(),
     });
-    sync_ui_data().await;
+    // The modescript of the config gets every value again.
+    sync_ui_data(true);
 }
 
 /// A callback of the server for the driver.
@@ -160,10 +165,7 @@ pub(crate) fn driver_event(event: &Event) {
     }
     if let Event::StartServerEnd(_) = event {
         // A (re)started modescript lost the values of the manialinks.
-        tokio::spawn(async {
-            *UI_DATA_SENT.lock().await = BTreeMap::new();
-            sync_ui_data().await;
-        });
+        sync_ui_data(true);
     }
     if wanted {
         input(DriverInput::Event(event.clone()));
@@ -544,33 +546,61 @@ fn ui_event(account_id: String, layer: String, event: u32, args: Vec<UiValue>) {
 
 /// The values of the manialinks of the match as the modescript got them, by scope and key.
 type UiDataKey = (String, u32, String, String);
-static UI_DATA_SENT: Mutex<BTreeMap<UiDataKey, String>> = Mutex::const_new(BTreeMap::new());
+
+/// Wakes the task which brings the values of the modescript in line with the manager.
+/// Wakes while it syncs are kept as one, so a burst of changes is one more sync.
+static UI_DATA_SYNC: Notify = Notify::const_new();
+/// The next sync sends every value, the modescript has none.
+static UI_DATA_RESET: AtomicBool = AtomicBool::new(false);
 
 /// The manager changed values of the manialinks of the match.
 pub(crate) fn driver_ui_data_changed() {
     if driver_active() {
-        tokio::spawn(sync_ui_data());
+        sync_ui_data(false);
     }
 }
 
-/// Sends the values of the manager the modescript does not have yet.
-async fn sync_ui_data() {
-    let now: Vec<DriverNetUiData> = {
-        use spacetimedb_sdk::Table;
-        use tm_server_manager_api_rs::MyMatchUiDataTableAccess;
-        SPACETIME
-            .read()
-            .db
-            .my_match_ui_data()
-            .iter()
-            .filter_map(|data| same(&data))
-            .collect()
-    };
-    let commands = {
-        let mut sent = UI_DATA_SENT.lock().await;
-        ui_data_changes(&mut sent, now)
-    };
-    send(commands).await;
+/// Has the values the modescript does not have yet sent, all of them after a `reset`.
+fn sync_ui_data(reset: bool) {
+    if reset {
+        UI_DATA_RESET.store(true, Ordering::Relaxed);
+    }
+    UI_DATA_SYNC.notify_one();
+}
+
+/// The values of the manialinks of the match in the manager.
+fn manager_ui_data() -> Vec<DriverNetUiData> {
+    use spacetimedb_sdk::Table;
+    use tm_server_manager_api_rs::MyMatchUiDataTableAccess;
+    SPACETIME
+        .read()
+        .db
+        .my_match_ui_data()
+        .iter()
+        .filter_map(|data| same(&data))
+        .collect()
+}
+
+/// Sends the values of the manager the modescript does not have yet, whenever woken.
+/// One task owns what the modescript got, so every sync reads the newest values and the
+/// commands reach the server in the order they were made.
+async fn run_ui_data_sync<Sending>(
+    wake: &Notify,
+    reset: &AtomicBool,
+    now: impl Fn() -> Vec<DriverNetUiData>,
+    mut send: impl FnMut(Vec<DriverCommand>) -> Sending,
+) where
+    Sending: Future<Output = bool>,
+{
+    let mut sent = BTreeMap::new();
+    loop {
+        wake.notified().await;
+        if reset.swap(false, Ordering::Relaxed) {
+            sent.clear();
+        }
+        let commands = ui_data_changes(&mut sent, now());
+        send(commands).await;
+    }
 }
 
 /// The commands which bring what the modescript has to the values: changed ones, and
