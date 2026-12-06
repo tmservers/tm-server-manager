@@ -635,10 +635,10 @@ mod tests {
     use tm_server_types::event::Event;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
-    use tokio::sync::mpsc;
+    use tokio::sync::{mpsc, oneshot};
     use tokio::time::timeout;
 
-    use super::{ClientError, DisconnectReason, TrackmaniaServer};
+    use super::{ClientError, DisconnectReason, GbxMessage, TrackmaniaServer};
 
     const LIMIT: Duration = Duration::from_secs(5);
 
@@ -670,11 +670,16 @@ mod tests {
     impl FakeConnection {
         /// Reads the next method call and returns its handler.
         async fn read_call(&mut self) -> u32 {
+            self.read_call_body().await.0
+        }
+
+        /// Reads the next method call and returns its handler and body.
+        async fn read_call_body(&mut self) -> (u32, String) {
             let size = timeout(LIMIT, self.0.read_u32_le()).await.unwrap().unwrap();
             let handler = self.0.read_u32_le().await.unwrap();
             let mut body = vec![0; size as usize];
             self.0.read_exact(&mut body).await.unwrap();
-            handler
+            (handler, String::from_utf8(body).unwrap())
         }
 
         async fn send(&mut self, handler: u32, body: &str) {
@@ -779,5 +784,82 @@ mod tests {
             connection.respond_true(handler).await;
         });
         assert!(result.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_call_queued_after_the_drop_fails_and_never_reaches_the_next_connection() {
+        let (fake, url) = FakeServer::start().await;
+        let (server, connection) = tokio::join!(
+            async { TrackmaniaServer::new(url).await.unwrap() },
+            fake.accept()
+        );
+        drop(connection);
+        timeout(LIMIT, server.disconnected()).await.unwrap();
+
+        // A call which saw the connection up right before it dropped reaches the queue only now.
+        let (responder, response) = oneshot::channel();
+        server
+            .message_sender
+            .send(GbxMessage {
+                call: "<methodCall><methodName>GetVersion</methodName><params/></methodCall>"
+                    .into(),
+                responder,
+            })
+            .await
+            .unwrap();
+        assert!(
+            timeout(LIMIT, response)
+                .await
+                .expect("the call waits for a connection that may never come")
+                .is_err()
+        );
+
+        let (reconnected, mut connection) = tokio::join!(server.reconnect(), fake.accept());
+        reconnected.unwrap();
+        let (result, ()) = tokio::join!(call(&server), async {
+            let (handler, body) = connection.read_call_body().await;
+            assert!(
+                body.contains("EnableCallbacks"),
+                "the new connection got another call first: {body}"
+            );
+            connection.respond_true(handler).await;
+        });
+        assert!(result.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_server_closing_while_a_write_is_stuck_is_noticed() {
+        let (fake, url) = FakeServer::start().await;
+        let (server, mut connection) = tokio::join!(
+            async { Arc::new(TrackmaniaServer::new(url).await.unwrap()) },
+            fake.accept()
+        );
+
+        // Far more than the socket buffers hold, and the server reads only its header.
+        let stuck = tokio::spawn({
+            let server = server.clone();
+            async move {
+                server
+                    .call::<_, bool>("ChatSendServerMessage", "x".repeat(32 << 20))
+                    .await
+            }
+        });
+        let size = timeout(LIMIT, connection.0.read_u32_le())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(size > 32 << 20);
+        connection.0.shutdown().await.unwrap();
+
+        assert_eq!(
+            timeout(LIMIT, server.disconnected())
+                .await
+                .expect("the closed connection went unnoticed behind the write"),
+            DisconnectReason::Closed
+        );
+        assert!(matches!(
+            timeout(LIMIT, stuck).await.unwrap().unwrap(),
+            Err(ClientError::Disconnected)
+        ));
     }
 }
