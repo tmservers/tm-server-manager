@@ -9,6 +9,7 @@ use spacetimedb::Timestamp;
 
 #[derive(Clone, SpacetimeType, PartialEq, Eq, PartialOrd, Ord)]
 struct LeaderboardScanRequirementV1 {
+    monitoring_id: u32,
     map_id: u32,
     limit: u32,
 }
@@ -109,12 +110,13 @@ impl<Db: CtxDbRead + spacetimedb::CtxWithSender> LeaderboardCompletionAccess for
         Ok(lb)
     }
 }
-/// Trace the live monitors used by nested pipelines during cutoff evaluation.
+/// Trace the monitors used by nested pipelines during cutoff evaluation.
 trait LeaderboardCutoffRead {
     fn leaderboard_evaluate_cutoff(
         &self,
         id: u32,
         cutoff: Timestamp,
+        pending: &[LeaderboardScanRequirementV1],
     ) -> Result<(Vec<LbEntry>, Vec<LeaderboardScanRequirementV1>), String>;
 }
 impl<Db: CtxDbRead> LeaderboardCutoffRead for Db {
@@ -122,14 +124,27 @@ impl<Db: CtxDbRead> LeaderboardCutoffRead for Db {
         &self,
         id: u32,
         cutoff: Timestamp,
+        pending: &[LeaderboardScanRequirementV1],
     ) -> Result<(Vec<LbEntry>, Vec<LeaderboardScanRequirementV1>), String> {
         let mut cx = LbContext::new(self, NodeHandle::LeaderboardV1(id));
         cx.cutoff = Some(cutoff);
+        cx.pending_monitors = std::rc::Rc::new(pending.iter().map(|s| s.monitoring_id).collect());
         let entries = leaderboard_evaluate(&cx, id)?;
         let mut scans = Vec::new();
         for &monitor in cx.monitors.borrow().iter() {
+            let source = self.monitoring_find(monitor)?;
+            if source.is_configuring() {
+                return Err(format!(
+                    "Configure monitoring node {monitor} before finishing"
+                ));
+            }
+            // Keep the original requirements when a live source freezes mid-scan.
+            if source.is_finished() && !cx.pending_monitors.contains(&monitor) {
+                continue;
+            }
             for target in self.monitoring_targets(monitor) {
                 scans.push(LeaderboardScanRequirementV1 {
+                    monitoring_id: monitor,
                     map_id: target.map_id,
                     limit: target.limit,
                 });
@@ -143,6 +158,8 @@ impl<Db: CtxDbRead> LeaderboardCutoffRead for Db {
 pub(crate) trait LeaderboardFinalization {
     fn leaderboard_begin_finalization(&self, id: u32, cutoff: Timestamp) -> Result<(), String>;
     fn leaderboard_publish(&self, row: LeaderboardCompletionV1) -> Result<(), String>;
+    fn leaderboard_monitor_finished(&self, monitor: u32);
+    fn leaderboard_check_pending(&self, row: LeaderboardCompletionV1) -> Result<(), String>;
 }
 impl LeaderboardFinalization for ReducerContext {
     fn leaderboard_begin_finalization(&self, id: u32, cutoff: Timestamp) -> Result<(), String> {
@@ -161,22 +178,48 @@ impl LeaderboardFinalization for ReducerContext {
             return Err("Already finalized".into());
         }
         let cutoff = *row.cutoff.get_or_insert(cutoff);
-        let (_, scans) = self.leaderboard_evaluate_cutoff(id, cutoff)?;
+        let (_, scans) = self.leaderboard_evaluate_cutoff(id, cutoff, &row.required)?;
         row.required = scans;
         row.requested = Some(self.timestamp);
         row.error = None;
         for s in &row.required {
-            self.map_scan_request(s.map_id, s.limit);
+            if !self.monitoring_find(s.monitoring_id)?.is_finished() {
+                self.map_scan_request(s.map_id, s.limit);
+            }
         }
         let row = self.db.tab_completion().id().update(row);
-        if row.required.is_empty() {
+        self.leaderboard_check_pending(row)
+    }
+    fn leaderboard_check_pending(&self, row: LeaderboardCompletionV1) -> Result<(), String> {
+        if let Some(since) = row.requested
+            && row.finalized_at.is_none()
+            && row.error.is_none()
+            && row.required.iter().all(|s| {
+                self.monitoring_find(s.monitoring_id)
+                    .is_ok_and(|m| m.is_finished())
+                    || self.map_scan_refreshed(s.map_id, s.limit, since)
+            })
+        {
             self.leaderboard_publish(row)?;
         }
         Ok(())
     }
+    fn leaderboard_monitor_finished(&self, monitor: u32) {
+        for mut row in self.db.tab_completion().iter().filter(|r| {
+            r.finalized_at.is_none() && r.required.iter().any(|s| s.monitoring_id == monitor)
+        }) {
+            if let Err(error) = self.leaderboard_check_pending(row.clone()) {
+                row.error = Some(error);
+                self.db.tab_completion().id().update(row);
+            }
+        }
+    }
     fn leaderboard_publish(&self, mut row: LeaderboardCompletionV1) -> Result<(), String> {
-        let (entries, scans) =
-            self.leaderboard_evaluate_cutoff(row.id, row.cutoff.ok_or("No pending completion")?)?;
+        let (entries, scans) = self.leaderboard_evaluate_cutoff(
+            row.id,
+            row.cutoff.ok_or("No pending completion")?,
+            &row.required,
+        )?;
         if scans != row.required {
             return Err(
                 "Monitoring inputs changed. Retry the final scan before publishing.".into(),
@@ -213,15 +256,7 @@ impl LeaderboardCompletionPoll for ProcedureContext {
                 let Some(row) = tx.db.tab_completion().id().find(id) else {
                     return Ok(());
                 };
-                if let Some(since) = row.requested
-                    && row.finalized_at.is_none()
-                    && row
-                        .required
-                        .iter()
-                        .all(|s| tx.map_scan_refreshed(s.map_id, s.limit, since))
-                {
-                    tx.leaderboard_publish(row)?;
-                }
+                tx.leaderboard_check_pending(row)?;
                 Ok::<_, String>(())
             });
             if let Err(error) = outcome {
@@ -288,7 +323,7 @@ pub(crate) fn leaderboard_accept_available(ctx: &ReducerContext, id: u32) -> Res
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{
         competition::connection::{self, ConnectionKind, ConnectionRead},
@@ -296,7 +331,7 @@ mod tests {
         schedule::{self, ScheduleRead},
         test_world::{COMPETITION, World},
     };
-    fn manual_board(w: &World) -> NodeHandle {
+    pub(crate) fn manual_board(w: &World) -> NodeHandle {
         w.as_owner(|ctx| {
             leaderboard_create(ctx, "Final".into(), COMPETITION, Vec2::ZERO, 0, false)?;
             let id = ctx

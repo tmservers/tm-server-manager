@@ -4,9 +4,10 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+use super::schedule_action_failure_v_1_type::ScheduleActionFailureV1;
+
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-#[derive(Copy, Eq, Hash)]
 pub enum ScheduleStatus {
     Configuring,
 
@@ -17,6 +18,8 @@ pub enum ScheduleStatus {
     Finished,
 
     Locked,
+
+    Failed(ScheduleActionFailureV1),
 }
 
 impl __sdk::InModule for ScheduleStatus {

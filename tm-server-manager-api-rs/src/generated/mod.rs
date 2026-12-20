@@ -139,6 +139,7 @@ pub mod lb_script_output_type;
 pub mod lb_script_settings_type;
 pub mod lb_select_first_offset_n_type;
 pub mod lb_select_places_type;
+pub mod lb_select_range_v_2_type;
 pub mod lb_select_settings_type;
 pub mod lb_settings_type;
 pub mod lb_settings_v_2_type;
@@ -241,6 +242,7 @@ pub mod method_call_type;
 pub mod method_error_type;
 pub mod method_response_type;
 pub mod migration_connection_data_to_v_2_reducer;
+pub mod migration_current_map_records_reducer;
 pub mod migration_leaderboard_to_v_3_reducer;
 pub mod mode_settings_type;
 pub mod mode_settings_v_2_type;
@@ -355,6 +357,7 @@ pub mod role_remove_reducer;
 pub mod round_time_type;
 pub mod rounds_per_map_type;
 pub mod rounds_type;
+pub mod schedule_action_failure_v_1_type;
 pub mod schedule_configured_reducer;
 pub mod schedule_create_reducer;
 pub mod schedule_exec_v_1_type;
@@ -575,6 +578,7 @@ pub use lb_script_output_type::LbScriptOutput;
 pub use lb_script_settings_type::LbScriptSettings;
 pub use lb_select_first_offset_n_type::LbSelectFirstOffsetN;
 pub use lb_select_places_type::LbSelectPlaces;
+pub use lb_select_range_v_2_type::LbSelectRangeV2;
 pub use lb_select_settings_type::LbSelectSettings;
 pub use lb_settings_type::LbSettings;
 pub use lb_settings_v_2_type::LbSettingsV2;
@@ -677,6 +681,7 @@ pub use method_call_type::MethodCall;
 pub use method_error_type::MethodError;
 pub use method_response_type::MethodResponse;
 pub use migration_connection_data_to_v_2_reducer::migration_connection_data_to_v_2;
+pub use migration_current_map_records_reducer::migration_current_map_records;
 pub use migration_leaderboard_to_v_3_reducer::migration_leaderboard_to_v_3;
 pub use mode_settings_type::ModeSettings;
 pub use mode_settings_v_2_type::ModeSettingsV2;
@@ -791,6 +796,7 @@ pub use role_remove_reducer::role_remove;
 pub use round_time_type::RoundTime;
 pub use rounds_per_map_type::RoundsPerMap;
 pub use rounds_type::Rounds;
+pub use schedule_action_failure_v_1_type::ScheduleActionFailureV1;
 pub use schedule_configured_reducer::schedule_configured;
 pub use schedule_create_reducer::schedule_create;
 pub use schedule_exec_v_1_type::ScheduleExecV1;
@@ -1073,6 +1079,9 @@ pub enum Reducer {
         member_id: u32,
     },
     MigrationConnectionDataToV2,
+    MigrationCurrentMapRecords {
+        map_id: u32,
+    },
     MigrationLeaderboardToV3,
     MonitoringAcceptAvailable {
         id: u32,
@@ -1368,6 +1377,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::MemberAssignPermission { .. } => "member_assign_permission",
             Reducer::MemberRemove { .. } => "member_remove",
             Reducer::MigrationConnectionDataToV2 => "migration_connection_data_to_v2",
+            Reducer::MigrationCurrentMapRecords { .. } => "migration_current_map_records",
             Reducer::MigrationLeaderboardToV3 => "migration_leaderboard_to_v3",
             Reducer::MonitoringAcceptAvailable { .. } => "monitoring_accept_available",
             Reducer::MonitoringConfigured { .. } => "monitoring_configured",
@@ -1771,7 +1781,12 @@ impl __sdk::Reducer for Reducer {
 }),
             Reducer::MigrationConnectionDataToV2 => __sats::bsatn::to_vec(&migration_connection_data_to_v_2_reducer::MigrationConnectionDataToV2Args {
                 }),
-Reducer::MigrationLeaderboardToV3 => __sats::bsatn::to_vec(&migration_leaderboard_to_v_3_reducer::MigrationLeaderboardToV3Args {
+Reducer::MigrationCurrentMapRecords{
+                map_id,
+}             => __sats::bsatn::to_vec(&migration_current_map_records_reducer::MigrationCurrentMapRecordsArgs {
+                map_id: map_id.clone(),
+}),
+            Reducer::MigrationLeaderboardToV3 => __sats::bsatn::to_vec(&migration_leaderboard_to_v_3_reducer::MigrationLeaderboardToV3Args {
                 }),
 Reducer::MonitoringAcceptAvailable{
                 id,

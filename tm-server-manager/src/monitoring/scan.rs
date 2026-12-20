@@ -135,9 +135,11 @@ impl<Db: CtxDbWrite> MapScanWrite for Db {
             page.interval_seconds = interval(&self.map_scan_demand(map, page.offset));
             page.revision += 1;
             page.leased_until = Timestamp::UNIX_EPOCH;
-            page.next = page.last_success.map_or(Timestamp::UNIX_EPOCH, |last| {
+            let planned = page.last_success.map_or(Timestamp::UNIX_EPOCH, |last| {
                 last + Duration::from_secs(page.interval_seconds.into())
             });
+            // Replanning a shared map must not postpone an explicit refresh.
+            page.next = page.next.min(planned);
             db.tab_scan_page().id().update(page);
         }
         self.map_scan_enable(map, 0);
@@ -220,7 +222,11 @@ impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp> MapScanUpdate for Db {
                 page.failures = 0;
                 page.error = None;
                 status.error = None;
-                page.next = now + Duration::from_secs(page.interval_seconds.into());
+                // A newer request made during
+                // HTTP must survive this response, even for long scan intervals.
+                if page.next == lease.next {
+                    page.next = now + Duration::from_secs(page.interval_seconds.into());
+                }
                 if page.count == 100
                     && let Some(next) = page.offset.checked_add(100)
                 {
@@ -359,6 +365,48 @@ mod tests {
         let cx = w.test.anonymous_view_context();
         assert!(cx.node_is_finished(board));
         assert_eq!(cx.node_resolve_output_data(board).unwrap()[0].time, 53145);
+    }
+
+    #[test]
+    fn refresh_during_http_stays_due_after_success() {
+        let w = World::new();
+        let id = super::super::tests::setup(&w, 100, 3600);
+        let (page, account, _) = w.as_owner(|ctx| Ok(ctx.map_scan_claim().unwrap()));
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(3_000_000));
+        w.as_owner(|ctx| {
+            monitoring_scan_now(ctx, id)?;
+            ctx.map_scan_complete(&page, &account, &Ok(vec![]))?;
+            let (fresh, _, _) = ctx.map_scan_claim().expect("refresh remains due");
+            assert_eq!(fresh.id, page.id);
+            assert!(fresh.revision > page.revision);
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn finishing_during_http_waits_for_an_immediate_second_request() {
+        use crate::competition::node::NodeRead;
+        let w = World::new();
+        let id = super::super::tests::setup(&w, 100, 3600);
+        let (page, account, _) = w.as_owner(|ctx| Ok(ctx.map_scan_claim().unwrap()));
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(3_000_000));
+        w.as_owner(|ctx| {
+            monitoring_finish(ctx, id)?;
+            ctx.map_scan_complete(&page, &account, &Ok(vec![]))?;
+            ctx.monitoring_check_pending()?;
+            assert!(!ctx.node_is_finished(NodeHandle::MonitoringV1(id)));
+            Ok(())
+        });
+        complete_test_page(&w);
+        assert!(
+            w.test
+                .anonymous_view_context()
+                .node_is_finished(NodeHandle::MonitoringV1(id))
+        );
     }
 
     #[test]

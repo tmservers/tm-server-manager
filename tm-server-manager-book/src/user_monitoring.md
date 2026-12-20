@@ -39,13 +39,19 @@ By default, the script includes everyone in its inputs. To rank only tournament 
 | `map_leaderboard_at(map_id, timestamp)` | Best observed times achieved by the cutoff |
 | `map_scan_coverage(map_id)` | Page offsets, intervals, successful scans and failures |
 
-Map data is public. Subscribe to history only while displaying it. The server groups records by player for the current view, so clients do not need to download the whole history. Sort rows client-side for display. Monitoring ranks by time, then achievement timestamp and user ID.
+Map data is public. Subscribe to history only while displaying it. The current view reads an indexed table containing just the best record for each player and map. Each scan updates that table and history in one transaction. If upgrading a database from the history-only draft, run `migration_current_map_records(map_id)` once per existing map to backfill it. Fresh installations need no backfill. Sort rows client-side for display. Monitoring ranks by time, then achievement timestamp and user ID.
+
+For large leaderboards use `FirstN32`, `Custom32` or `FirstOffsetN32` in a Select step. The original 16-bit variants remain available for saved pipelines.
 
 ## Deadlines and limitations
 
 The Nadeo achievement timestamp determines eligibility. Finalization requests fresh pages through the shared scheduler. A scan must start after the request or at the same instant to count. The module saves the evaluated output once and releases downstream nodes. Later discoveries cannot change that result.
 
-Check `competition_monitorings` for the node status. Finishing a running or paused monitor moves it to `Finalizing` with the cutoff timestamp. A paused monitor temporarily resumes scanning for this last refresh. If a scan cannot complete, restore the account or call `monitoring_accept_available` to publish potentially incomplete standings. The terminal `Finished` status retains the cutoff. The node releases its scan requests and keeps its saved standings while global map views continue to update.
+Check `competition_monitorings` for the node status. Finishing a configured, running or paused monitor moves it to `Finalizing` with the cutoff timestamp. Configured and paused monitors start scanning for this last refresh even if they were never started manually. If a scan cannot complete, restore the account or call `monitoring_accept_available` to publish potentially incomplete standings. The terminal `Finished` status retains the cutoff. The node releases its scan requests and keeps its saved standings while global map views continue to update.
+
+Check `competition_schedules` for `Failed` with the original cutoff and action error. Correct the failed input, then call `schedule_manual_run` to retry the remaining actions at that cutoff. This also works for absolute and relative deadlines. Successful actions stay resolved. A leaderboard cannot publish while a Monitoring input is still being configured.
+
+If a live monitor freezes while a leaderboard is waiting, its finished result satisfies that input. If the leaderboard deadline came first, the module selects observed PBs at the earlier cutoff so later runs cannot count.
 
 Inspect `competition_leaderboard_completions` for pending scans. A stopped monitor, missing credentials or an unavailable API can delay publication. Resume monitoring or restore credentials and retry with `leaderboard_finish` to retain the original cutoff. Use `leaderboard_accept_available` only if you intend to finalize with the data already collected.
 

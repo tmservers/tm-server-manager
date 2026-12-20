@@ -149,13 +149,13 @@ pub(super) fn try_exec_action(
     target: NodeHandle,
     ctx: &ReducerContext,
     cutoff: spacetimedb::Timestamp,
-) {
+) -> Result<(), String> {
     let action = ctx
         .db
         .tab_connection_action()
         .connection_id()
         .find(connection)
-        .unwrap();
+        .ok_or("Missing connection action")?;
     match target {
         NodeHandle::MatchV1(m) => {
             let match_action = action.get_match();
@@ -175,15 +175,11 @@ pub(super) fn try_exec_action(
         NodeHandle::CompetitionV1(_) => unreachable!(),
         NodeHandle::ServerV1(_) => unreachable!(),
         NodeHandle::MonitoringV1(id) => {
-            if let Err(e) = ctx.monitoring_begin_finalization(id, cutoff) {
-                log::error!("Failed to finish monitoring {id}: {e}");
-            }
+            ctx.monitoring_begin_finalization(id, cutoff)?;
         }
         NodeHandle::ScheduleV1(_) => unreachable!(),
         NodeHandle::LeaderboardV1(id) => {
-            if let Err(e) = ctx.leaderboard_begin_finalization(id, cutoff) {
-                log::error!("Failed to finish leaderboard {id}: {e}");
-            }
+            ctx.leaderboard_begin_finalization(id, cutoff)?;
         }
         NodeHandle::RegistrationV1(r) => {
             let registration_action = action.get_registration();
@@ -214,6 +210,7 @@ pub(super) fn try_exec_action(
         NodeHandle::InputV1(_) => unreachable!(),
         NodeHandle::OutputV1(_) => unreachable!(),
     }
+    Ok(())
 }
 
 pub(crate) trait ConnectionActionWrite {

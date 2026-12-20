@@ -1016,8 +1016,19 @@ export const LbSelectPlaces = __t.enum("LbSelectPlaces", {
   get FirstOffsetN() {
     return LbSelectFirstOffsetN;
   },
+  FirstN32: __t.u32(),
+  Custom32: __t.array(__t.u32()),
+  get FirstOffsetN32() {
+    return LbSelectRangeV2;
+  },
 });
 export type LbSelectPlaces = __Infer<typeof LbSelectPlaces>;
+
+export const LbSelectRangeV2 = __t.object("LbSelectRangeV2", {
+  offset: __t.u32(),
+  take: __t.u32(),
+});
+export type LbSelectRangeV2 = __Infer<typeof LbSelectRangeV2>;
 
 export const LbSelectSettings = __t.object("LbSelectSettings", {
   get scope() {
@@ -1116,6 +1127,7 @@ export const LeaderboardFinalResultV1 = __t.object("LeaderboardFinalResultV1", {
 export type LeaderboardFinalResultV1 = __Infer<typeof LeaderboardFinalResultV1>;
 
 export const LeaderboardScanRequirementV1 = __t.object("LeaderboardScanRequirementV1", {
+  monitoringId: __t.u32(),
   mapId: __t.u32(),
   limit: __t.u32(),
 });
@@ -2153,6 +2165,12 @@ export const RoundsPerMap = __t.enum("RoundsPerMap", {
 });
 export type RoundsPerMap = __Infer<typeof RoundsPerMap>;
 
+export const ScheduleActionFailureV1 = __t.object("ScheduleActionFailureV1", {
+  cutoff: __t.timestamp(),
+  error: __t.string(),
+});
+export type ScheduleActionFailureV1 = __Infer<typeof ScheduleActionFailureV1>;
+
 export const ScheduleExecV1 = __t.object("ScheduleExecV1", {
   scheduledId: __t.u64(),
   scheduleId: __t.u32(),
@@ -2175,6 +2193,9 @@ export const ScheduleStatus = __t.enum("ScheduleStatus", {
   Waiting: __t.unit(),
   Finished: __t.unit(),
   Locked: __t.unit(),
+  get Failed() {
+    return ScheduleActionFailureV1;
+  },
 });
 export type ScheduleStatus = __Infer<typeof ScheduleStatus>;
 

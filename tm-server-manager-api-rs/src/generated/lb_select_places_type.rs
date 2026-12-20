@@ -5,6 +5,7 @@
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 use super::lb_select_first_offset_n_type::LbSelectFirstOffsetN;
+use super::lb_select_range_v_2_type::LbSelectRangeV2;
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
@@ -14,6 +15,12 @@ pub enum LbSelectPlaces {
     Custom(Vec<u16>),
 
     FirstOffsetN(LbSelectFirstOffsetN),
+
+    FirstN32(u32),
+
+    Custom32(Vec<u32>),
+
+    FirstOffsetN32(LbSelectRangeV2),
 }
 
 impl __sdk::InModule for LbSelectPlaces {
