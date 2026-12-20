@@ -87,7 +87,8 @@ impl<Db: CtxDbRead> MapScanRead for Db {
             .filter(|t| t.limit == 0 || offset < t.limit)
             .filter_map(|t| {
                 let m = self.monitoring_find(t.monitoring_id).ok()?;
-                (m.status == Running).then_some((m.parent_id, t.interval_seconds))
+                matches!(m.status, Running | Finalizing(_))
+                    .then_some((m.parent_id, t.interval_seconds))
             })
             .collect()
     }
@@ -297,7 +298,7 @@ fn map_scan_exec(ctx: &mut ProcedureContext, _tick: MapScanTickV1) -> Result<(),
         ctx.try_with_tx(|tx| tx.map_scan_complete(&lease, &account, &result))?;
     }
     ctx.poll_leaderboard_completions();
-    Ok(())
+    ctx.try_with_tx(|tx| tx.monitoring_check_pending())
 }
 
 #[cfg(test)]
@@ -385,4 +386,13 @@ mod tests {
             Ok(())
         })
     }
+}
+
+#[cfg(test)]
+pub(super) fn complete_test_page(w: &crate::test_world::World) {
+    w.as_owner(|ctx| {
+        let (page, account, _) = ctx.map_scan_claim().unwrap();
+        ctx.map_scan_complete(&page, &account, &Ok(vec![]))?;
+        ctx.monitoring_check_pending()
+    });
 }

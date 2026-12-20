@@ -348,7 +348,11 @@ pub(super) fn competition_template_instantiate(
             ctx.connection_data_instantiate(&old_connection, &new_connection)?;
         }
         if old_connection.is_action() {
-            ctx.connection_action_insert_finish(new_comp.id, new_connection.id);
+            ctx.connection_action_insert_finish(
+                new_comp.id,
+                new_connection.id,
+                new_connection.target(),
+            )?;
         }
     }
 

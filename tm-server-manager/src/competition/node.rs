@@ -374,7 +374,8 @@ impl<Db: spacetimedb::CtxDbRead> NodeRead for Db {
                 self.node_pending_origins(NodeHandle::CompetitionV1(input.get_comp_id()))
                     .is_empty()
             }),
-            NodeHandle::ServerV1(_) | NodeHandle::MonitoringV1(_) => false,
+            NodeHandle::ServerV1(_) => false,
+            NodeHandle::MonitoringV1(id) => self.monitoring_find(id).is_ok_and(|m| m.is_finished()),
         }
     }
 

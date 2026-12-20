@@ -200,7 +200,7 @@ pub(crate) fn connection_create(
             .map_err(ConnectionError::InternalError)?;
         if kind.is_action() {
             ctx.auth_builder(parent)
-                .permission(CompetitionPermissionsV1::LEADERBOARD_FINISH)
+                .permission(finish_permission(target))
                 .authorize()
                 .map_err(|_| ConnectionError::Unauthorized)?;
         }
@@ -324,7 +324,8 @@ pub(crate) fn connection_create(
                 // It passes nothing on until it gets configured, which checks the target.
             }
             ConnectionKind::Action => {
-                ctx.connection_action_insert_finish(parent, connection.id);
+                ctx.connection_action_insert_finish(parent, connection.id, target)
+                    .map_err(ConnectionError::InternalError)?;
             }
         }
 
@@ -357,14 +358,15 @@ fn connection_configure(ctx: &ReducerContext, mut connection: TabConnection) -> 
     ctx.leaderboard_ensure_editable(connection.target())?;
     if connection.is_action() {
         ctx.auth_builder(connection.parent_id)
-            .permission(CompetitionPermissionsV1::LEADERBOARD_FINISH)
+            .permission(finish_permission(connection.target()))
             .authorize()?;
         if ctx.node_is_finished(connection.origin()) {
             return Err("Connect a schedule before it fires".into());
         }
-        if ctx
-            .leaderboard_manual_finished(connection.target().id())
-            .is_none()
+        if connection.target().is_leaderboard()
+            && ctx
+                .leaderboard_manual_finished(connection.target().id())
+                .is_none()
         {
             return Err("Enable manual leaderboard completion first".into());
         }
@@ -771,6 +773,13 @@ impl<Db: spacetimedb::CtxDbWrite> ConnectionWrite for Db {
 // -> as target: not allowed.
 // Leadarboard: TODO
 
+fn finish_permission(target: NodeHandle) -> CompetitionPermissionsV1 {
+    match target {
+        NodeHandle::MonitoringV1(_) => CompetitionPermissionsV1::MONITORING_RUN,
+        _ => CompetitionPermissionsV1::LEADERBOARD_FINISH,
+    }
+}
+
 struct ConnectionCombination {
     origin: NodeHandle,
     target: NodeHandle,
@@ -783,11 +792,11 @@ impl ConnectionCombination {
         let target = self.target;
         let kind = self.kind;
 
-        if target.is_input() || matches!(target, NodeHandle::MonitoringV1(_)) {
+        if target.is_input() || (matches!(target, NodeHandle::MonitoringV1(_)) && !kind.is_action())
+        {
             return Err(ConnectionError::InvalidTargetNode);
         }
-        if origin.is_output() || (matches!(origin, NodeHandle::MonitoringV1(_)) && !kind.is_data())
-        {
+        if origin.is_output() {
             return Err(ConnectionError::InvalidOriginNode);
         }
         /* if origin.is_server() || target.is_server() {
@@ -797,7 +806,10 @@ impl ConnectionCombination {
             return Err("Cannot have a schedule with data connection".into());
         } */
 
-        if kind.is_action() && !(origin.is_schedule() && target.is_leaderboard()) {
+        if kind.is_action()
+            && !(origin.is_schedule()
+                && (target.is_leaderboard() || matches!(target, NodeHandle::MonitoringV1(_))))
+        {
             return Err(ConnectionError::InvalidKind);
         }
 

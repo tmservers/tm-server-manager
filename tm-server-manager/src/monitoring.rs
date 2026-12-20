@@ -12,10 +12,10 @@ use crate::{
 };
 use spacetimedb::{
     AnonymousViewContext, CtxDbRead, CtxDbWrite, ProcedureContext, ReducerContext, SpacetimeType,
-    Table, Uuid, procedure, reducer, table, view,
+    Table, Timestamp, Uuid, procedure, reducer, table, view,
 };
 pub(crate) mod scan;
-use scan::{MapScanUpdate, MapScanWrite};
+use scan::{MapScanRead, MapScanUpdate, MapScanWrite};
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -25,6 +25,8 @@ pub(crate) enum MonitoringStatus {
     Configured,
     Running,
     Paused,
+    Finalizing(Timestamp),
+    Finished(Timestamp),
 }
 use MonitoringStatus::*;
 
@@ -38,6 +40,26 @@ pub(crate) struct MonitoringV1 {
     name: String,
     pub is_template: bool,
     status: MonitoringStatus,
+}
+
+impl MonitoringV1 {
+    pub(crate) fn is_finished(&self) -> bool {
+        matches!(self.status, Finished(_))
+    }
+}
+
+#[table(accessor=tab_monitoring_pending,vis_private)]
+struct MonitoringPendingScanV1 {
+    #[primary_key]
+    id: u32,
+    requested: Timestamp,
+}
+
+#[table(accessor=tab_monitoring_result,vis_private)]
+struct MonitoringFinalResultV1 {
+    #[primary_key]
+    id: u32,
+    entries: Vec<LbEntry>,
 }
 
 #[table(accessor=tab_monitoring_target,vis_private)]
@@ -97,6 +119,8 @@ impl<Db: CtxDbWrite> MonitoringWrite for Db {
     fn monitoring_delete(&self, id: u32) {
         let maps: Vec<_> = self.monitoring_targets(id).map(|t| t.map_id).collect();
         self.db().tab_monitoring_target().monitoring_id().delete(id);
+        self.db().tab_monitoring_pending().id().delete(id);
+        self.db().tab_monitoring_result().id().delete(id);
         self.db().tab_monitoring().id().delete(id);
         for map in maps {
             self.map_scan_replan(map);
@@ -169,18 +193,26 @@ pub(crate) trait MonitoringOutput {
 }
 impl MonitoringOutput for LbContext {
     fn monitoring_output(&self, id: u32) -> Vec<LbEntry> {
-        if !self
-            .monitoring_find(id)
-            .is_ok_and(|m| m.status != Configuring)
-        {
-            return vec![];
-        }
+        let cutoff = match self.monitoring_find(id).map(|m| m.status) {
+            Err(_) | Ok(Configuring) => return vec![],
+            Ok(Finished(_)) => {
+                return self
+                    .db_read_only()
+                    .tab_monitoring_result()
+                    .id()
+                    .find(id)
+                    .expect("finished monitor has saved standings")
+                    .entries;
+            }
+            Ok(Finalizing(at)) => Some(self.cutoff.map_or(at, |t| t.min(at))),
+            _ => self.cutoff,
+        };
         self.monitors.borrow_mut().insert(id);
         let mut maps: Vec<_> = self.monitoring_targets(id).map(|t| t.map_id).collect();
         maps.sort_unstable();
         let mut entries = Vec::new();
         for map in maps {
-            for (i, r) in self.map_standings(map, self.cutoff).into_iter().enumerate() {
+            for (i, r) in self.map_standings(map, cutoff).into_iter().enumerate() {
                 let mut entry = LbEntry::new(
                     r.user_id,
                     LbEntryKind::Standing,
@@ -338,6 +370,9 @@ pub(crate) fn monitoring_configured(ctx: &ReducerContext, id: u32) -> Result<(),
 #[reducer]
 fn monitoring_unconfigure(ctx: &ReducerContext, id: u32) -> Result<(), String> {
     let mut m = ctx.monitoring_authorized(id, Perm::MONITORING_CONFIGURE)?;
+    if matches!(m.status, Finalizing(_) | Finished(_)) {
+        return Err("Monitoring finalization has started".into());
+    }
     if m.status == Running {
         return Err("Pause monitoring before editing".into());
     }
@@ -386,4 +421,78 @@ fn monitoring_scan_now(ctx: &ReducerContext, id: u32) -> Result<(), String> {
         ctx.map_scan_request(t.map_id, t.limit);
     }
     Ok(())
+}
+
+pub(crate) trait MonitoringFinalization {
+    fn monitoring_begin_finalization(&self, id: u32, cutoff: Timestamp) -> Result<(), String>;
+    fn monitoring_publish(&self, id: u32) -> Result<(), String>;
+    fn monitoring_check_pending(&self) -> Result<(), String>;
+}
+impl MonitoringFinalization for ReducerContext {
+    fn monitoring_begin_finalization(&self, id: u32, cutoff: Timestamp) -> Result<(), String> {
+        let mut m = self.monitoring_find(id)?;
+        if !matches!(m.status, Running | Paused) {
+            return Err("Start monitoring before finishing it, and finish only once".into());
+        }
+        let paused = m.status == Paused;
+        m.status = Finalizing(cutoff);
+        self.db.tab_monitoring().id().update(m);
+        self.db
+            .tab_monitoring_pending()
+            .insert(MonitoringPendingScanV1 {
+                id,
+                requested: self.timestamp,
+            });
+        for t in self.monitoring_targets(id) {
+            if paused {
+                self.map_scan_replan(t.map_id);
+            }
+            self.map_scan_request(t.map_id, t.limit);
+        }
+        Ok(())
+    }
+
+    fn monitoring_publish(&self, id: u32) -> Result<(), String> {
+        let mut m = self.monitoring_find(id)?;
+        let Finalizing(cutoff) = m.status else {
+            return Err("No pending monitoring finish".into());
+        };
+        let node = NodeHandle::MonitoringV1(id);
+        // Keep the exact standings even if another competition discovers older PBs later.
+        let entries = LbContext::new(self, node).monitoring_output(id);
+        self.db
+            .tab_monitoring_result()
+            .insert(MonitoringFinalResultV1 { id, entries });
+        m.status = Finished(cutoff);
+        self.db.tab_monitoring().id().update(m);
+        self.db.tab_monitoring_pending().id().delete(id);
+        for t in self.monitoring_targets(id) {
+            self.map_scan_replan(t.map_id);
+        }
+        crate::competition::connection::internal_graph_resolution_node_finished(self, node)
+    }
+
+    fn monitoring_check_pending(&self) -> Result<(), String> {
+        for pending in self.db.tab_monitoring_pending().iter() {
+            if self
+                .monitoring_targets(pending.id)
+                .all(|t| self.map_scan_refreshed(t.map_id, t.limit, pending.requested))
+            {
+                self.monitoring_publish(pending.id)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[reducer]
+fn monitoring_finish(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+    ctx.monitoring_authorized(id, Perm::MONITORING_RUN)?;
+    ctx.monitoring_begin_finalization(id, ctx.timestamp)
+}
+
+#[reducer]
+fn monitoring_accept_available(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+    ctx.monitoring_authorized(id, Perm::MONITORING_RUN)?;
+    ctx.monitoring_publish(id)
 }
