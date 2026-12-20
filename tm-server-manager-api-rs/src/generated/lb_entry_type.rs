@@ -11,7 +11,8 @@ use super::lb_entry_kind_type::LbEntryKind;
 pub struct LbEntry {
     pub user_id: u32,
     pub team_id: u32,
-    pub position: u16,
+    pub position: u32,
+    pub timestamp: Option<__sdk::Timestamp>,
     pub round: u16,
     pub map_id: u32,
     pub score: i32,
