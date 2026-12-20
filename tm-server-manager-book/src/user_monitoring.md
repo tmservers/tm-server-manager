@@ -14,6 +14,21 @@ Several competitions can request the same map. They share the records and the co
 
 The scan limit controls collection. A Top 100 request may still expose records contributed by a competition scanning the entire map. Use the pipeline to restrict the output. Pausing a monitor removes its demand. Other competitions can continue updating its maps.
 
+## Rank a 25-map tournament by total time
+
+Connect a Monitoring node containing all 25 maps directly to a Leaderboard with a data connection. Use a Script step on the Leaderboard with output `Standings`. Keep the per-map entries intact until this step. If qualification has a start date, apply `AchievedSince` on the Monitoring connection first.
+
+The script starts each player at the sum of all 25 bronze times, then replaces each bronze time with the player's observed PB where available. A slower run counts in full. An unobserved PB counts as missing, so use full scans and check coverage before publishing. The lowest total wins.
+
+By default, the script includes everyone in its inputs. To rank only tournament entrants, also connect a player Registration node directly and set `registered_only` to `true`. Registered players with no records receive the full bronze total.
+
+- `cx.monitored_map_ids()` lists distinct map IDs in ascending order, including empty maps. On a Monitoring connection it uses that monitor. On a Leaderboard it uses the directly connected Monitoring data inputs.
+- `cx.map_info(map_id)` returns `id`, `uid`, `name`, `author_user_id`, `author_time`, `gold_time`, `silver_time` and `bronze_time` from the local database. Times are milliseconds. Unknown IDs return `()`.
+
+```rhai
+{{#include bronze_fallback.rhai}}
+```
+
 ## Subscriptions
 
 | View | Result |

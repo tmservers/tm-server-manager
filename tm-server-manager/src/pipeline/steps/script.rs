@@ -1,7 +1,7 @@
 //! Leaderboard steps written as Rhai scripts.
 //!
 //! A script defines `fn step(cx, entries)` and returns the new entries, everything else of it is ignored.
-//! Scripts can only read the database through `cx`, which only does point lookups,
+//! Scripts can only read the database through `cx`, which uses indexed lookups,
 //! so a view evaluating them only depends on the rows they read.
 //!
 //! SpacetimeDB modules cannot keep anything in statics, so the engine is built once per call by [`LbContext`]
@@ -18,6 +18,7 @@ use spacetimedb::SpacetimeType;
 
 use crate::{
     competition::{CompetitionPermissionsV1, node::NodeHandle},
+    maps::TmMapRead,
     pipeline::{
         LbEntry, LbEntryKind, LbParams, LbParticipant, LbSettingsV3, LbStep,
         context::LbContext,
@@ -317,6 +318,37 @@ fn register_context(engine: &mut Engine) {
     engine
         .register_type_with_name::<LbContext>("Context")
         .register_get("origin", |cx: &mut LbContext| cx.origin())
+        .register_fn(
+            "map_info",
+            |cx: &mut LbContext, map_id: INT| -> ScriptResult<Dynamic> {
+                let Some(map) = cx.tm_map_find(int("map_id", map_id)?) else {
+                    return Ok(Dynamic::UNIT);
+                };
+                let mut info = Map::new();
+                info.insert("id".into(), id(map.id)?.into());
+                info.insert("uid".into(), map.uid.into());
+                info.insert("name".into(), map.name.into());
+                info.insert("author_user_id".into(), id(map.author_user_id)?.into());
+                for (name, value) in [
+                    ("author_time", map.author_time),
+                    ("gold_time", map.gold_time),
+                    ("silver_time", map.silver_time),
+                    ("bronze_time", map.bronze_time),
+                ] {
+                    info.insert(name.into(), int::<INT, _>(name, value)?.into());
+                }
+                Ok(info.into())
+            },
+        )
+        .register_fn(
+            "monitored_map_ids",
+            |cx: &mut LbContext| -> ScriptResult<Array> {
+                cx.monitored_map_ids()
+                    .into_iter()
+                    .map(|map| id(map).map(Dynamic::from))
+                    .collect()
+            },
+        )
         // A standing without results, which belongs to the node the script runs for.
         .register_fn(
             "standing",
