@@ -8,47 +8,47 @@ use super::lb_entry_type::LbEntry;
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub struct FinalResult {
+pub struct MonitoringFinalResultV1 {
     pub id: u32,
     pub entries: Vec<LbEntry>,
 }
 
-impl __sdk::InModule for FinalResult {
+impl __sdk::InModule for MonitoringFinalResultV1 {
     type Module = super::RemoteModule;
 }
 
-/// Column accessor struct for the table `FinalResult`.
+/// Column accessor struct for the table `MonitoringFinalResultV1`.
 ///
 /// Provides typed access to columns for query building.
-pub struct FinalResultCols {
-    pub id: __sdk::__query_builder::Col<FinalResult, u32>,
-    pub entries: __sdk::__query_builder::Col<FinalResult, Vec<LbEntry>>,
+pub struct MonitoringFinalResultV1Cols {
+    pub id: __sdk::__query_builder::Col<MonitoringFinalResultV1, u32>,
+    pub entries: __sdk::__query_builder::Col<MonitoringFinalResultV1, Vec<LbEntry>>,
 }
 
-impl __sdk::__query_builder::HasCols for FinalResult {
-    type Cols = FinalResultCols;
+impl __sdk::__query_builder::HasCols for MonitoringFinalResultV1 {
+    type Cols = MonitoringFinalResultV1Cols;
     fn cols(table_name: &'static str) -> Self::Cols {
-        FinalResultCols {
+        MonitoringFinalResultV1Cols {
             id: __sdk::__query_builder::Col::new(table_name, "id"),
             entries: __sdk::__query_builder::Col::new(table_name, "entries"),
         }
     }
 }
 
-/// Indexed column accessor struct for the table `FinalResult`.
+/// Indexed column accessor struct for the table `MonitoringFinalResultV1`.
 ///
 /// Provides typed access to indexed columns for query building.
-pub struct FinalResultIxCols {
-    pub id: __sdk::__query_builder::IxCol<FinalResult, u32>,
+pub struct MonitoringFinalResultV1IxCols {
+    pub id: __sdk::__query_builder::IxCol<MonitoringFinalResultV1, u32>,
 }
 
-impl __sdk::__query_builder::HasIxCols for FinalResult {
-    type IxCols = FinalResultIxCols;
+impl __sdk::__query_builder::HasIxCols for MonitoringFinalResultV1 {
+    type IxCols = MonitoringFinalResultV1IxCols;
     fn ix_cols(table_name: &'static str) -> Self::IxCols {
-        FinalResultIxCols {
+        MonitoringFinalResultV1IxCols {
             id: __sdk::__query_builder::IxCol::new(table_name, "id"),
         }
     }
 }
 
-impl __sdk::__query_builder::CanBeLookupTable for FinalResult {}
+impl __sdk::__query_builder::CanBeLookupTable for MonitoringFinalResultV1 {}

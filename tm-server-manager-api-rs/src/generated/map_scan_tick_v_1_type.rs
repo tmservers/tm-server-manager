@@ -6,47 +6,47 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub struct Tick {
+pub struct MapScanTickV1 {
     pub id: u64,
     pub scheduled_at: __sdk::ScheduleAt,
 }
 
-impl __sdk::InModule for Tick {
+impl __sdk::InModule for MapScanTickV1 {
     type Module = super::RemoteModule;
 }
 
-/// Column accessor struct for the table `Tick`.
+/// Column accessor struct for the table `MapScanTickV1`.
 ///
 /// Provides typed access to columns for query building.
-pub struct TickCols {
-    pub id: __sdk::__query_builder::Col<Tick, u64>,
-    pub scheduled_at: __sdk::__query_builder::Col<Tick, __sdk::ScheduleAt>,
+pub struct MapScanTickV1Cols {
+    pub id: __sdk::__query_builder::Col<MapScanTickV1, u64>,
+    pub scheduled_at: __sdk::__query_builder::Col<MapScanTickV1, __sdk::ScheduleAt>,
 }
 
-impl __sdk::__query_builder::HasCols for Tick {
-    type Cols = TickCols;
+impl __sdk::__query_builder::HasCols for MapScanTickV1 {
+    type Cols = MapScanTickV1Cols;
     fn cols(table_name: &'static str) -> Self::Cols {
-        TickCols {
+        MapScanTickV1Cols {
             id: __sdk::__query_builder::Col::new(table_name, "id"),
             scheduled_at: __sdk::__query_builder::Col::new(table_name, "scheduled_at"),
         }
     }
 }
 
-/// Indexed column accessor struct for the table `Tick`.
+/// Indexed column accessor struct for the table `MapScanTickV1`.
 ///
 /// Provides typed access to indexed columns for query building.
-pub struct TickIxCols {
-    pub id: __sdk::__query_builder::IxCol<Tick, u64>,
+pub struct MapScanTickV1IxCols {
+    pub id: __sdk::__query_builder::IxCol<MapScanTickV1, u64>,
 }
 
-impl __sdk::__query_builder::HasIxCols for Tick {
-    type IxCols = TickIxCols;
+impl __sdk::__query_builder::HasIxCols for MapScanTickV1 {
+    type IxCols = MapScanTickV1IxCols;
     fn ix_cols(table_name: &'static str) -> Self::IxCols {
-        TickIxCols {
+        MapScanTickV1IxCols {
             id: __sdk::__query_builder::IxCol::new(table_name, "id"),
         }
     }
 }
 
-impl __sdk::__query_builder::CanBeLookupTable for Tick {}
+impl __sdk::__query_builder::CanBeLookupTable for MapScanTickV1 {}

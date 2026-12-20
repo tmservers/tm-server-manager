@@ -6,7 +6,6 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
-pub mod account_type;
 pub mod audience_type;
 pub mod auto_inc_type;
 pub mod ban_args_type;
@@ -35,6 +34,8 @@ pub mod competition_monitorings_table;
 pub mod competition_nadeo_account_remove_reducer;
 pub mod competition_nadeo_account_set_procedure;
 pub mod competition_nadeo_account_table;
+pub mod competition_nadeo_account_v_1_type;
+pub mod competition_nadeo_credentials_v_1_type;
 pub mod competition_node_position_type;
 pub mod competition_node_position_update_reducer;
 pub mod competition_node_positions_table;
@@ -56,7 +57,6 @@ pub mod competition_servers_table;
 pub mod competition_shared_configs_table;
 pub mod competition_table;
 pub mod competition_v_1_type;
-pub mod completion_type;
 pub mod connection_action_match_type;
 pub mod connection_action_registration_type;
 pub mod connection_action_type;
@@ -73,7 +73,6 @@ pub mod connection_kind_type;
 pub mod connection_status_type;
 pub mod connection_unconfigure_reducer;
 pub mod create_project_reducer;
-pub mod credentials_type;
 pub mod custom_type;
 pub mod driver_hold_type;
 pub mod driver_label_tone_type;
@@ -110,7 +109,6 @@ pub mod event_raw_server_method_type;
 pub mod event_raw_server_state_table;
 pub mod event_raw_server_state_type;
 pub mod event_type;
-pub mod final_result_type;
 pub mod finish_timeout_type;
 pub mod give_up_type;
 pub mod input_create_reducer;
@@ -147,10 +145,13 @@ pub mod lb_settings_v_2_type;
 pub mod lb_settings_v_3_type;
 pub mod lb_sort_settings_type;
 pub mod leaderboard_accept_available_reducer;
+pub mod leaderboard_completion_v_1_type;
 pub mod leaderboard_configured_reducer;
 pub mod leaderboard_create_reducer;
+pub mod leaderboard_final_result_v_1_type;
 pub mod leaderboard_finish_reducer;
 pub mod leaderboard_manual_completion_reducer;
+pub mod leaderboard_scan_requirement_v_1_type;
 pub mod leaderboard_settings_update_reducer;
 pub mod leaderboard_status_type;
 pub mod leaderboard_unconfigure_reducer;
@@ -174,6 +175,8 @@ pub mod map_record_history_table;
 pub mod map_record_v_1_type;
 pub mod map_records_table;
 pub mod map_scan_coverage_table;
+pub mod map_scan_page_v_1_type;
+pub mod map_scan_tick_v_1_type;
 pub mod map_type;
 pub mod maps_per_match_type;
 pub mod marker_anchor_type;
@@ -241,15 +244,20 @@ pub mod migration_connection_data_to_v_2_reducer;
 pub mod migration_leaderboard_to_v_3_reducer;
 pub mod mode_settings_type;
 pub mod mode_settings_v_2_type;
+pub mod monitoring_accept_available_reducer;
 pub mod monitoring_configured_reducer;
 pub mod monitoring_create_reducer;
+pub mod monitoring_final_result_v_1_type;
+pub mod monitoring_finish_reducer;
 pub mod monitoring_pause_reducer;
+pub mod monitoring_pending_scan_v_1_type;
 pub mod monitoring_scan_now_reducer;
 pub mod monitoring_start_reducer;
 pub mod monitoring_status_type;
 pub mod monitoring_target_add_procedure;
 pub mod monitoring_target_remove_reducer;
 pub mod monitoring_target_update_reducer;
+pub mod monitoring_target_v_1_type;
 pub mod monitoring_targets_table;
 pub mod monitoring_unconfigure_reducer;
 pub mod monitoring_v_1_type;
@@ -264,6 +272,7 @@ pub mod my_raw_servers_table;
 pub mod my_server_manialinks_table;
 pub mod my_team_invites_table;
 pub mod my_user_table;
+pub mod nadeo_token_pair_v_1_type;
 pub mod node_delete_reducer;
 pub mod node_handle_type;
 pub mod node_leaderboard_input_finalize_procedure;
@@ -276,7 +285,6 @@ pub mod node_position_update_type;
 pub mod node_start_failure_type;
 pub mod output_create_reducer;
 pub mod output_v_1_type;
-pub mod page_type;
 pub mod pause_type;
 pub mod permitted_player_type;
 pub mod placement_type;
@@ -335,7 +343,6 @@ pub mod registration_start_reducer;
 pub mod registration_status_type;
 pub mod registration_teams_table;
 pub mod registration_type;
-pub mod required_scan_type;
 pub mod respawn_behaviour_type;
 pub mod respawn_type;
 pub mod reverse_cup_type;
@@ -390,7 +397,6 @@ pub mod tab_match_ui_event_table;
 pub mod tab_player_destination_type;
 pub mod tab_tm_map_type;
 pub mod tab_ui_key_table;
-pub mod target_v_1_type;
 pub mod team_create_reducer;
 pub mod team_delete_reducer;
 pub mod team_invite_accept_reducer;
@@ -407,10 +413,8 @@ pub mod team_members_table;
 pub mod team_role_type;
 pub mod team_type;
 pub mod test_node_permitted_players_input_procedure;
-pub mod tick_type;
 pub mod time_attack_type;
 pub mod tm_mode_type;
-pub mod tokens_type;
 pub mod ui_arg_type;
 pub mod ui_data_scope_type;
 pub mod ui_event_spec_type;
@@ -438,7 +442,6 @@ pub mod warmup_round_type;
 pub mod warmup_timeout_type;
 pub mod way_point_type;
 
-pub use account_type::Account;
 pub use audience_type::Audience;
 pub use auto_inc_type::AutoInc;
 pub use ban_args_type::BanArgs;
@@ -467,6 +470,8 @@ pub use competition_monitorings_table::*;
 pub use competition_nadeo_account_remove_reducer::competition_nadeo_account_remove;
 pub use competition_nadeo_account_set_procedure::competition_nadeo_account_set;
 pub use competition_nadeo_account_table::*;
+pub use competition_nadeo_account_v_1_type::CompetitionNadeoAccountV1;
+pub use competition_nadeo_credentials_v_1_type::CompetitionNadeoCredentialsV1;
 pub use competition_node_position_type::CompetitionNodePosition;
 pub use competition_node_position_update_reducer::competition_node_position_update;
 pub use competition_node_positions_table::*;
@@ -488,7 +493,6 @@ pub use competition_servers_table::*;
 pub use competition_shared_configs_table::*;
 pub use competition_table::*;
 pub use competition_v_1_type::CompetitionV1;
-pub use completion_type::Completion;
 pub use connection_action_match_type::ConnectionActionMatch;
 pub use connection_action_registration_type::ConnectionActionRegistration;
 pub use connection_action_type::ConnectionAction;
@@ -505,7 +509,6 @@ pub use connection_kind_type::ConnectionKind;
 pub use connection_status_type::ConnectionStatus;
 pub use connection_unconfigure_reducer::connection_unconfigure;
 pub use create_project_reducer::create_project;
-pub use credentials_type::Credentials;
 pub use custom_type::Custom;
 pub use driver_hold_type::DriverHold;
 pub use driver_label_tone_type::DriverLabelTone;
@@ -542,7 +545,6 @@ pub use event_raw_server_method_type::EventRawServerMethod;
 pub use event_raw_server_state_table::*;
 pub use event_raw_server_state_type::EventRawServerState;
 pub use event_type::Event;
-pub use final_result_type::FinalResult;
 pub use finish_timeout_type::FinishTimeout;
 pub use give_up_type::GiveUp;
 pub use input_create_reducer::input_create;
@@ -579,10 +581,13 @@ pub use lb_settings_v_2_type::LbSettingsV2;
 pub use lb_settings_v_3_type::LbSettingsV3;
 pub use lb_sort_settings_type::LbSortSettings;
 pub use leaderboard_accept_available_reducer::leaderboard_accept_available;
+pub use leaderboard_completion_v_1_type::LeaderboardCompletionV1;
 pub use leaderboard_configured_reducer::leaderboard_configured;
 pub use leaderboard_create_reducer::leaderboard_create;
+pub use leaderboard_final_result_v_1_type::LeaderboardFinalResultV1;
 pub use leaderboard_finish_reducer::leaderboard_finish;
 pub use leaderboard_manual_completion_reducer::leaderboard_manual_completion;
+pub use leaderboard_scan_requirement_v_1_type::LeaderboardScanRequirementV1;
 pub use leaderboard_settings_update_reducer::leaderboard_settings_update;
 pub use leaderboard_status_type::LeaderboardStatus;
 pub use leaderboard_unconfigure_reducer::leaderboard_unconfigure;
@@ -606,6 +611,8 @@ pub use map_record_history_table::*;
 pub use map_record_v_1_type::MapRecordV1;
 pub use map_records_table::*;
 pub use map_scan_coverage_table::*;
+pub use map_scan_page_v_1_type::MapScanPageV1;
+pub use map_scan_tick_v_1_type::MapScanTickV1;
 pub use map_type::Map;
 pub use maps_per_match_type::MapsPerMatch;
 pub use marker_anchor_type::MarkerAnchor;
@@ -673,15 +680,20 @@ pub use migration_connection_data_to_v_2_reducer::migration_connection_data_to_v
 pub use migration_leaderboard_to_v_3_reducer::migration_leaderboard_to_v_3;
 pub use mode_settings_type::ModeSettings;
 pub use mode_settings_v_2_type::ModeSettingsV2;
+pub use monitoring_accept_available_reducer::monitoring_accept_available;
 pub use monitoring_configured_reducer::monitoring_configured;
 pub use monitoring_create_reducer::monitoring_create;
+pub use monitoring_final_result_v_1_type::MonitoringFinalResultV1;
+pub use monitoring_finish_reducer::monitoring_finish;
 pub use monitoring_pause_reducer::monitoring_pause;
+pub use monitoring_pending_scan_v_1_type::MonitoringPendingScanV1;
 pub use monitoring_scan_now_reducer::monitoring_scan_now;
 pub use monitoring_start_reducer::monitoring_start;
 pub use monitoring_status_type::MonitoringStatus;
 pub use monitoring_target_add_procedure::monitoring_target_add;
 pub use monitoring_target_remove_reducer::monitoring_target_remove;
 pub use monitoring_target_update_reducer::monitoring_target_update;
+pub use monitoring_target_v_1_type::MonitoringTargetV1;
 pub use monitoring_targets_table::*;
 pub use monitoring_unconfigure_reducer::monitoring_unconfigure;
 pub use monitoring_v_1_type::MonitoringV1;
@@ -696,6 +708,7 @@ pub use my_raw_servers_table::*;
 pub use my_server_manialinks_table::*;
 pub use my_team_invites_table::*;
 pub use my_user_table::*;
+pub use nadeo_token_pair_v_1_type::NadeoTokenPairV1;
 pub use node_delete_reducer::node_delete;
 pub use node_handle_type::NodeHandle;
 pub use node_leaderboard_input_finalize_procedure::node_leaderboard_input_finalize;
@@ -708,7 +721,6 @@ pub use node_position_update_type::NodePositionUpdate;
 pub use node_start_failure_type::NodeStartFailure;
 pub use output_create_reducer::output_create;
 pub use output_v_1_type::OutputV1;
-pub use page_type::Page;
 pub use pause_type::Pause;
 pub use permitted_player_type::PermittedPlayer;
 pub use placement_type::Placement;
@@ -767,7 +779,6 @@ pub use registration_start_reducer::registration_start;
 pub use registration_status_type::RegistrationStatus;
 pub use registration_teams_table::*;
 pub use registration_type::Registration;
-pub use required_scan_type::RequiredScan;
 pub use respawn_behaviour_type::RespawnBehaviour;
 pub use respawn_type::Respawn;
 pub use reverse_cup_type::ReverseCup;
@@ -822,7 +833,6 @@ pub use tab_match_ui_event_table::*;
 pub use tab_player_destination_type::TabPlayerDestination;
 pub use tab_tm_map_type::TabTmMap;
 pub use tab_ui_key_table::*;
-pub use target_v_1_type::TargetV1;
 pub use team_create_reducer::team_create;
 pub use team_delete_reducer::team_delete;
 pub use team_invite_accept_reducer::team_invite_accept;
@@ -839,10 +849,8 @@ pub use team_members_table::*;
 pub use team_role_type::TeamRole;
 pub use team_type::Team;
 pub use test_node_permitted_players_input_procedure::test_node_permitted_players_input;
-pub use tick_type::Tick;
 pub use time_attack_type::TimeAttack;
 pub use tm_mode_type::TmMode;
-pub use tokens_type::Tokens;
 pub use ui_arg_type::UiArg;
 pub use ui_data_scope_type::UiDataScope;
 pub use ui_event_spec_type::UiEventSpec;
@@ -1066,6 +1074,9 @@ pub enum Reducer {
     },
     MigrationConnectionDataToV2,
     MigrationLeaderboardToV3,
+    MonitoringAcceptAvailable {
+        id: u32,
+    },
     MonitoringConfigured {
         id: u32,
     },
@@ -1074,6 +1085,9 @@ pub enum Reducer {
         parent_id: u32,
         position: Vec2,
         as_template: bool,
+    },
+    MonitoringFinish {
+        id: u32,
     },
     MonitoringPause {
         id: u32,
@@ -1355,8 +1369,10 @@ impl __sdk::Reducer for Reducer {
             Reducer::MemberRemove { .. } => "member_remove",
             Reducer::MigrationConnectionDataToV2 => "migration_connection_data_to_v2",
             Reducer::MigrationLeaderboardToV3 => "migration_leaderboard_to_v3",
+            Reducer::MonitoringAcceptAvailable { .. } => "monitoring_accept_available",
             Reducer::MonitoringConfigured { .. } => "monitoring_configured",
             Reducer::MonitoringCreate { .. } => "monitoring_create",
+            Reducer::MonitoringFinish { .. } => "monitoring_finish",
             Reducer::MonitoringPause { .. } => "monitoring_pause",
             Reducer::MonitoringScanNow { .. } => "monitoring_scan_now",
             Reducer::MonitoringStart { .. } => "monitoring_start",
@@ -1757,7 +1773,12 @@ impl __sdk::Reducer for Reducer {
                 }),
 Reducer::MigrationLeaderboardToV3 => __sats::bsatn::to_vec(&migration_leaderboard_to_v_3_reducer::MigrationLeaderboardToV3Args {
                 }),
-Reducer::MonitoringConfigured{
+Reducer::MonitoringAcceptAvailable{
+                id,
+}             => __sats::bsatn::to_vec(&monitoring_accept_available_reducer::MonitoringAcceptAvailableArgs {
+                id: id.clone(),
+}),
+            Reducer::MonitoringConfigured{
                 id,
 }             => __sats::bsatn::to_vec(&monitoring_configured_reducer::MonitoringConfiguredArgs {
                 id: id.clone(),
@@ -1772,6 +1793,11 @@ Reducer::MonitoringConfigured{
                 parent_id: parent_id.clone(),
                 position: position.clone(),
                 as_template: as_template.clone(),
+}),
+            Reducer::MonitoringFinish{
+                id,
+}             => __sats::bsatn::to_vec(&monitoring_finish_reducer::MonitoringFinishArgs {
+                id: id.clone(),
 }),
             Reducer::MonitoringPause{
                 id,
@@ -2176,14 +2202,14 @@ pub struct DbUpdate {
     competition_connections: __sdk::TableUpdate<CompetitionConnection>,
     competition_connections_data: __sdk::TableUpdate<ConnectionDataV2>,
     competition_inputs: __sdk::TableUpdate<InputV1>,
-    competition_leaderboard_completions: __sdk::TableUpdate<Completion>,
+    competition_leaderboard_completions: __sdk::TableUpdate<LeaderboardCompletionV1>,
     competition_leaderboards: __sdk::TableUpdate<LeaderboardV3>,
     competition_manialinks: __sdk::TableUpdate<CompetitionManialink>,
     competition_match_configs: __sdk::TableUpdate<RawServerConfigV2>,
     competition_matches: __sdk::TableUpdate<MatchV1>,
     competition_members: __sdk::TableUpdate<CompetitionMember>,
     competition_monitorings: __sdk::TableUpdate<MonitoringV1>,
-    competition_nadeo_account: __sdk::TableUpdate<Account>,
+    competition_nadeo_account: __sdk::TableUpdate<CompetitionNadeoAccountV1>,
     competition_node_positions: __sdk::TableUpdate<CompetitionNodePosition>,
     competition_node_start_failures: __sdk::TableUpdate<CompetitionNodeStartFailure>,
     competition_occupied_servers: __sdk::TableUpdate<CompetitionRawServer>,
@@ -2202,7 +2228,7 @@ pub struct DbUpdate {
     map_player_records: __sdk::TableUpdate<MapRecordV1>,
     map_record_history: __sdk::TableUpdate<MapRecordV1>,
     map_records: __sdk::TableUpdate<MapRecordV1>,
-    map_scan_coverage: __sdk::TableUpdate<Page>,
+    map_scan_coverage: __sdk::TableUpdate<MapScanPageV1>,
     match_by_id: __sdk::TableUpdate<MatchV1>,
     match_chat: __sdk::TableUpdate<MatchChat>,
     match_driver_standings: __sdk::TableUpdate<MatchStanding>,
@@ -2213,7 +2239,7 @@ pub struct DbUpdate {
     match_map: __sdk::TableUpdate<TabTmMap>,
     match_race_laps: __sdk::TableUpdate<MatchRaceLap>,
     match_state: __sdk::TableUpdate<MatchState>,
-    monitoring_targets: __sdk::TableUpdate<TargetV1>,
+    monitoring_targets: __sdk::TableUpdate<MonitoringTargetV1>,
     my_competition_permissions: __sdk::TableUpdate<MyCompetitionPermissions>,
     my_match_driver: __sdk::TableUpdate<MatchDriver>,
     my_match_teams: __sdk::TableUpdate<DriverTeam>,
@@ -2503,10 +2529,11 @@ impl __sdk::DbUpdate for DbUpdate {
         );
         diff.competition_inputs =
             cache.apply_diff_to_table::<InputV1>("competition_inputs", &self.competition_inputs);
-        diff.competition_leaderboard_completions = cache.apply_diff_to_table::<Completion>(
-            "competition_leaderboard_completions",
-            &self.competition_leaderboard_completions,
-        );
+        diff.competition_leaderboard_completions = cache
+            .apply_diff_to_table::<LeaderboardCompletionV1>(
+                "competition_leaderboard_completions",
+                &self.competition_leaderboard_completions,
+            );
         diff.competition_leaderboards = cache.apply_diff_to_table::<LeaderboardV3>(
             "competition_leaderboards",
             &self.competition_leaderboards,
@@ -2529,7 +2556,7 @@ impl __sdk::DbUpdate for DbUpdate {
             "competition_monitorings",
             &self.competition_monitorings,
         );
-        diff.competition_nadeo_account = cache.apply_diff_to_table::<Account>(
+        diff.competition_nadeo_account = cache.apply_diff_to_table::<CompetitionNadeoAccountV1>(
             "competition_nadeo_account",
             &self.competition_nadeo_account,
         );
@@ -2584,8 +2611,8 @@ impl __sdk::DbUpdate for DbUpdate {
             .apply_diff_to_table::<MapRecordV1>("map_record_history", &self.map_record_history);
         diff.map_records =
             cache.apply_diff_to_table::<MapRecordV1>("map_records", &self.map_records);
-        diff.map_scan_coverage =
-            cache.apply_diff_to_table::<Page>("map_scan_coverage", &self.map_scan_coverage);
+        diff.map_scan_coverage = cache
+            .apply_diff_to_table::<MapScanPageV1>("map_scan_coverage", &self.map_scan_coverage);
         diff.match_by_id = cache.apply_diff_to_table::<MatchV1>("match_by_id", &self.match_by_id);
         diff.match_chat = cache.apply_diff_to_table::<MatchChat>("match_chat", &self.match_chat);
         diff.match_driver_standings = cache.apply_diff_to_table::<MatchStanding>(
@@ -2611,8 +2638,10 @@ impl __sdk::DbUpdate for DbUpdate {
             cache.apply_diff_to_table::<MatchRaceLap>("match_race_laps", &self.match_race_laps);
         diff.match_state =
             cache.apply_diff_to_table::<MatchState>("match_state", &self.match_state);
-        diff.monitoring_targets =
-            cache.apply_diff_to_table::<TargetV1>("monitoring_targets", &self.monitoring_targets);
+        diff.monitoring_targets = cache.apply_diff_to_table::<MonitoringTargetV1>(
+            "monitoring_targets",
+            &self.monitoring_targets,
+        );
         diff.my_competition_permissions = cache.apply_diff_to_table::<MyCompetitionPermissions>(
             "my_competition_permissions",
             &self.my_competition_permissions,
@@ -3093,14 +3122,14 @@ pub struct AppliedDiff<'r> {
     competition_connections: __sdk::TableAppliedDiff<'r, CompetitionConnection>,
     competition_connections_data: __sdk::TableAppliedDiff<'r, ConnectionDataV2>,
     competition_inputs: __sdk::TableAppliedDiff<'r, InputV1>,
-    competition_leaderboard_completions: __sdk::TableAppliedDiff<'r, Completion>,
+    competition_leaderboard_completions: __sdk::TableAppliedDiff<'r, LeaderboardCompletionV1>,
     competition_leaderboards: __sdk::TableAppliedDiff<'r, LeaderboardV3>,
     competition_manialinks: __sdk::TableAppliedDiff<'r, CompetitionManialink>,
     competition_match_configs: __sdk::TableAppliedDiff<'r, RawServerConfigV2>,
     competition_matches: __sdk::TableAppliedDiff<'r, MatchV1>,
     competition_members: __sdk::TableAppliedDiff<'r, CompetitionMember>,
     competition_monitorings: __sdk::TableAppliedDiff<'r, MonitoringV1>,
-    competition_nadeo_account: __sdk::TableAppliedDiff<'r, Account>,
+    competition_nadeo_account: __sdk::TableAppliedDiff<'r, CompetitionNadeoAccountV1>,
     competition_node_positions: __sdk::TableAppliedDiff<'r, CompetitionNodePosition>,
     competition_node_start_failures: __sdk::TableAppliedDiff<'r, CompetitionNodeStartFailure>,
     competition_occupied_servers: __sdk::TableAppliedDiff<'r, CompetitionRawServer>,
@@ -3119,7 +3148,7 @@ pub struct AppliedDiff<'r> {
     map_player_records: __sdk::TableAppliedDiff<'r, MapRecordV1>,
     map_record_history: __sdk::TableAppliedDiff<'r, MapRecordV1>,
     map_records: __sdk::TableAppliedDiff<'r, MapRecordV1>,
-    map_scan_coverage: __sdk::TableAppliedDiff<'r, Page>,
+    map_scan_coverage: __sdk::TableAppliedDiff<'r, MapScanPageV1>,
     match_by_id: __sdk::TableAppliedDiff<'r, MatchV1>,
     match_chat: __sdk::TableAppliedDiff<'r, MatchChat>,
     match_driver_standings: __sdk::TableAppliedDiff<'r, MatchStanding>,
@@ -3130,7 +3159,7 @@ pub struct AppliedDiff<'r> {
     match_map: __sdk::TableAppliedDiff<'r, TabTmMap>,
     match_race_laps: __sdk::TableAppliedDiff<'r, MatchRaceLap>,
     match_state: __sdk::TableAppliedDiff<'r, MatchState>,
-    monitoring_targets: __sdk::TableAppliedDiff<'r, TargetV1>,
+    monitoring_targets: __sdk::TableAppliedDiff<'r, MonitoringTargetV1>,
     my_competition_permissions: __sdk::TableAppliedDiff<'r, MyCompetitionPermissions>,
     my_match_driver: __sdk::TableAppliedDiff<'r, MatchDriver>,
     my_match_teams: __sdk::TableAppliedDiff<'r, DriverTeam>,
@@ -3195,7 +3224,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.competition_inputs,
             event,
         );
-        callbacks.invoke_table_row_callbacks::<Completion>(
+        callbacks.invoke_table_row_callbacks::<LeaderboardCompletionV1>(
             "competition_leaderboard_completions",
             &self.competition_leaderboard_completions,
             event,
@@ -3230,7 +3259,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.competition_monitorings,
             event,
         );
-        callbacks.invoke_table_row_callbacks::<Account>(
+        callbacks.invoke_table_row_callbacks::<CompetitionNadeoAccountV1>(
             "competition_nadeo_account",
             &self.competition_nadeo_account,
             event,
@@ -3325,7 +3354,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.map_records,
             event,
         );
-        callbacks.invoke_table_row_callbacks::<Page>(
+        callbacks.invoke_table_row_callbacks::<MapScanPageV1>(
             "map_scan_coverage",
             &self.map_scan_coverage,
             event,
@@ -3364,7 +3393,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<MatchState>("match_state", &self.match_state, event);
-        callbacks.invoke_table_row_callbacks::<TargetV1>(
+        callbacks.invoke_table_row_callbacks::<MonitoringTargetV1>(
             "monitoring_targets",
             &self.monitoring_targets,
             event,

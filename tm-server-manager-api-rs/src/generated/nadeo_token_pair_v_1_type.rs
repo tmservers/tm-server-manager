@@ -6,11 +6,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub struct Tokens {
+pub struct NadeoTokenPairV1 {
     pub access_token: String,
     pub refresh_token: String,
 }
 
-impl __sdk::InModule for Tokens {
+impl __sdk::InModule for NadeoTokenPairV1 {
     type Module = super::RemoteModule;
 }

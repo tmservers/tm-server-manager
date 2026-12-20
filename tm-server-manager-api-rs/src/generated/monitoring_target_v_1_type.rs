@@ -6,7 +6,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub struct TargetV1 {
+pub struct MonitoringTargetV1 {
     pub id: u32,
     pub monitoring_id: u32,
     pub map_id: u32,
@@ -14,25 +14,25 @@ pub struct TargetV1 {
     pub interval_seconds: u32,
 }
 
-impl __sdk::InModule for TargetV1 {
+impl __sdk::InModule for MonitoringTargetV1 {
     type Module = super::RemoteModule;
 }
 
-/// Column accessor struct for the table `TargetV1`.
+/// Column accessor struct for the table `MonitoringTargetV1`.
 ///
 /// Provides typed access to columns for query building.
-pub struct TargetV1Cols {
-    pub id: __sdk::__query_builder::Col<TargetV1, u32>,
-    pub monitoring_id: __sdk::__query_builder::Col<TargetV1, u32>,
-    pub map_id: __sdk::__query_builder::Col<TargetV1, u32>,
-    pub limit: __sdk::__query_builder::Col<TargetV1, u32>,
-    pub interval_seconds: __sdk::__query_builder::Col<TargetV1, u32>,
+pub struct MonitoringTargetV1Cols {
+    pub id: __sdk::__query_builder::Col<MonitoringTargetV1, u32>,
+    pub monitoring_id: __sdk::__query_builder::Col<MonitoringTargetV1, u32>,
+    pub map_id: __sdk::__query_builder::Col<MonitoringTargetV1, u32>,
+    pub limit: __sdk::__query_builder::Col<MonitoringTargetV1, u32>,
+    pub interval_seconds: __sdk::__query_builder::Col<MonitoringTargetV1, u32>,
 }
 
-impl __sdk::__query_builder::HasCols for TargetV1 {
-    type Cols = TargetV1Cols;
+impl __sdk::__query_builder::HasCols for MonitoringTargetV1 {
+    type Cols = MonitoringTargetV1Cols;
     fn cols(table_name: &'static str) -> Self::Cols {
-        TargetV1Cols {
+        MonitoringTargetV1Cols {
             id: __sdk::__query_builder::Col::new(table_name, "id"),
             monitoring_id: __sdk::__query_builder::Col::new(table_name, "monitoring_id"),
             map_id: __sdk::__query_builder::Col::new(table_name, "map_id"),
@@ -42,19 +42,19 @@ impl __sdk::__query_builder::HasCols for TargetV1 {
     }
 }
 
-/// Indexed column accessor struct for the table `TargetV1`.
+/// Indexed column accessor struct for the table `MonitoringTargetV1`.
 ///
 /// Provides typed access to indexed columns for query building.
-pub struct TargetV1IxCols {
-    pub id: __sdk::__query_builder::IxCol<TargetV1, u32>,
-    pub map_id: __sdk::__query_builder::IxCol<TargetV1, u32>,
-    pub monitoring_id: __sdk::__query_builder::IxCol<TargetV1, u32>,
+pub struct MonitoringTargetV1IxCols {
+    pub id: __sdk::__query_builder::IxCol<MonitoringTargetV1, u32>,
+    pub map_id: __sdk::__query_builder::IxCol<MonitoringTargetV1, u32>,
+    pub monitoring_id: __sdk::__query_builder::IxCol<MonitoringTargetV1, u32>,
 }
 
-impl __sdk::__query_builder::HasIxCols for TargetV1 {
-    type IxCols = TargetV1IxCols;
+impl __sdk::__query_builder::HasIxCols for MonitoringTargetV1 {
+    type IxCols = MonitoringTargetV1IxCols;
     fn ix_cols(table_name: &'static str) -> Self::IxCols {
-        TargetV1IxCols {
+        MonitoringTargetV1IxCols {
             id: __sdk::__query_builder::IxCol::new(table_name, "id"),
             map_id: __sdk::__query_builder::IxCol::new(table_name, "map_id"),
             monitoring_id: __sdk::__query_builder::IxCol::new(table_name, "monitoring_id"),
@@ -62,4 +62,4 @@ impl __sdk::__query_builder::HasIxCols for TargetV1 {
     }
 }
 
-impl __sdk::__query_builder::CanBeLookupTable for TargetV1 {}
+impl __sdk::__query_builder::CanBeLookupTable for MonitoringTargetV1 {}

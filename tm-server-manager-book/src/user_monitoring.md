@@ -9,7 +9,8 @@ Several competitions can request the same map. They share the records and the co
 2. Call `monitoring_create`. Add each map with `monitoring_target_add`, passing the node ID, map UID, limit and interval in seconds. Validation checks Core metadata and the world leaderboard. The minimum interval is 30 seconds. A limit of zero requests the full leaderboard.
 3. Call `monitoring_configured` and `monitoring_start`. Check `map_scan_coverage` for successful pages and errors. Use `monitoring_scan_now` to queue a refresh. Pause and unconfigure before editing.
 4. Connect Monitoring to a Leaderboard with a data connection. Use `AchievedSince` before merging to exclude PBs set before qualification. The boundary is inclusive. Select per map to restrict eligibility, then merge and rank the results.
-5. For a deadline, enable `leaderboard_manual_completion` before configuring the Leaderboard. Connect a Schedule to it with an Action connection before the Schedule fires, or call `leaderboard_finish` directly.
+5. To freeze the source for every downstream node, connect a Schedule to Monitoring with an Action connection before the Schedule fires, or call `monitoring_finish` directly. Automatic leaderboards finish once all their inputs resolve.
+6. To freeze just one leaderboard while monitoring continues, enable `leaderboard_manual_completion` before configuring that leaderboard. Connect a Schedule to the leaderboard with an Action connection, or call `leaderboard_finish`.
 
 The scan limit controls collection. A Top 100 request may still expose records contributed by a competition scanning the entire map. Use the pipeline to restrict the output. Pausing a monitor removes its demand. Other competitions can continue updating its maps.
 
@@ -28,6 +29,8 @@ Map data is public. Subscribe to history only while displaying it. The server gr
 ## Deadlines and limitations
 
 The Nadeo achievement timestamp determines eligibility. Finalization requests fresh pages through the shared scheduler. A scan must start after the request or at the same instant to count. The module saves the evaluated output once and releases downstream nodes. Later discoveries cannot change that result.
+
+Check `competition_monitorings` for the node status. Finishing a running or paused monitor moves it to `Finalizing` with the cutoff timestamp. A paused monitor temporarily resumes scanning for this last refresh. If a scan cannot complete, restore the account or call `monitoring_accept_available` to publish potentially incomplete standings. The terminal `Finished` status retains the cutoff. The node releases its scan requests and keeps its saved standings while global map views continue to update.
 
 Inspect `competition_leaderboard_completions` for pending scans. A stopped monitor, missing credentials or an unavailable API can delay publication. Resume monitoring or restore credentials and retry with `leaderboard_finish` to retain the original cutoff. Use `leaderboard_accept_available` only if you intend to finalize with the data already collected.
 

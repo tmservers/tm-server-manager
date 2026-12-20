@@ -5,6 +5,7 @@ use spacetimedb::{
     ProcedureContext, ReducerContext, SpacetimeType, Table, ViewContext, procedure, reducer, view,
 };
 
+use crate::leaderboard::completion::LeaderboardCompletionRead;
 use crate::{
     authorization::Authorization,
     competition::{
@@ -195,11 +196,11 @@ pub(crate) fn connection_create(
         }
 
         let parent = origin_parent;
-        crate::leaderboard::completion::ensure_editable(ctx, target)
+        ctx.leaderboard_ensure_editable(target)
             .map_err(ConnectionError::InternalError)?;
         if kind.is_action() {
             ctx.auth_builder(parent)
-                .permission(CompetitionPermissionsV1::LEADERBOARD_FINISH)
+                .permission(finish_permission(target))
                 .authorize()
                 .map_err(|_| ConnectionError::Unauthorized)?;
         }
@@ -323,7 +324,8 @@ pub(crate) fn connection_create(
                 // It passes nothing on until it gets configured, which checks the target.
             }
             ConnectionKind::Action => {
-                action::insert_finish(ctx, parent, connection.id);
+                ctx.connection_action_insert_finish(parent, connection.id, target)
+                    .map_err(ConnectionError::InternalError)?;
             }
         }
 
@@ -353,15 +355,19 @@ fn connection_configure(ctx: &ReducerContext, mut connection: TabConnection) -> 
         return Err("Wrong status to configure".into());
     }
 
-    crate::leaderboard::completion::ensure_editable(ctx, connection.target())?;
+    ctx.leaderboard_ensure_editable(connection.target())?;
     if connection.is_action() {
         ctx.auth_builder(connection.parent_id)
-            .permission(CompetitionPermissionsV1::LEADERBOARD_FINISH)
+            .permission(finish_permission(connection.target()))
             .authorize()?;
         if ctx.node_is_finished(connection.origin()) {
             return Err("Connect a schedule before it fires".into());
         }
-        if crate::leaderboard::completion::finished(ctx, connection.target().id()).is_none() {
+        if connection.target().is_leaderboard()
+            && ctx
+                .leaderboard_manual_finished(connection.target().id())
+                .is_none()
+        {
             return Err("Enable manual leaderboard completion first".into());
         }
     }
@@ -401,7 +407,7 @@ fn connection_unconfigure(ctx: &ReducerContext, connection_id: u32) -> Result<()
         .permission(CompetitionPermissionsV1::CONNECTION_CONFIGURED)
         .authorize()?;
 
-    crate::leaderboard::completion::ensure_editable(ctx, connection.target())?;
+    ctx.leaderboard_ensure_editable(connection.target())?;
     // A resolved connection already passed everything on.
     if connection.status != ConnectionStatus::Configured {
         return Err(
@@ -767,6 +773,13 @@ impl<Db: spacetimedb::CtxDbWrite> ConnectionWrite for Db {
 // -> as target: not allowed.
 // Leadarboard: TODO
 
+fn finish_permission(target: NodeHandle) -> CompetitionPermissionsV1 {
+    match target {
+        NodeHandle::MonitoringV1(_) => CompetitionPermissionsV1::MONITORING_RUN,
+        _ => CompetitionPermissionsV1::LEADERBOARD_FINISH,
+    }
+}
+
 struct ConnectionCombination {
     origin: NodeHandle,
     target: NodeHandle,
@@ -779,11 +792,11 @@ impl ConnectionCombination {
         let target = self.target;
         let kind = self.kind;
 
-        if target.is_input() || matches!(target, NodeHandle::MonitoringV1(_)) {
+        if target.is_input() || (matches!(target, NodeHandle::MonitoringV1(_)) && !kind.is_action())
+        {
             return Err(ConnectionError::InvalidTargetNode);
         }
-        if origin.is_output() || (matches!(origin, NodeHandle::MonitoringV1(_)) && !kind.is_data())
-        {
+        if origin.is_output() {
             return Err(ConnectionError::InvalidOriginNode);
         }
         /* if origin.is_server() || target.is_server() {
@@ -793,7 +806,10 @@ impl ConnectionCombination {
             return Err("Cannot have a schedule with data connection".into());
         } */
 
-        if kind.is_action() && !(origin.is_schedule() && target.is_leaderboard()) {
+        if kind.is_action()
+            && !(origin.is_schedule()
+                && (target.is_leaderboard() || matches!(target, NodeHandle::MonitoringV1(_))))
+        {
             return Err(ConnectionError::InvalidKind);
         }
 
@@ -824,7 +840,7 @@ fn connection_delete(ctx: &ReducerContext, id: u32) -> Result<(), String> {
         .permission(CompetitionPermissionsV1::CONNECTION_DELETE)
         .authorize()?;
 
-    crate::leaderboard::completion::ensure_editable(ctx, connection.target())?;
+    ctx.leaderboard_ensure_editable(connection.target())?;
     if connection.status == ConnectionStatus::Resolved {
         return Err(String::new());
     }

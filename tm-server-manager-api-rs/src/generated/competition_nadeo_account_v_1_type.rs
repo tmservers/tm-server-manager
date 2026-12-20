@@ -6,7 +6,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub struct Account {
+pub struct CompetitionNadeoAccountV1 {
     pub competition_id: u32,
     pub login: String,
     pub authenticated_at: __sdk::Timestamp,
@@ -14,25 +14,25 @@ pub struct Account {
     pub error: Option<String>,
 }
 
-impl __sdk::InModule for Account {
+impl __sdk::InModule for CompetitionNadeoAccountV1 {
     type Module = super::RemoteModule;
 }
 
-/// Column accessor struct for the table `Account`.
+/// Column accessor struct for the table `CompetitionNadeoAccountV1`.
 ///
 /// Provides typed access to columns for query building.
-pub struct AccountCols {
-    pub competition_id: __sdk::__query_builder::Col<Account, u32>,
-    pub login: __sdk::__query_builder::Col<Account, String>,
-    pub authenticated_at: __sdk::__query_builder::Col<Account, __sdk::Timestamp>,
-    pub retry_at: __sdk::__query_builder::Col<Account, __sdk::Timestamp>,
-    pub error: __sdk::__query_builder::Col<Account, Option<String>>,
+pub struct CompetitionNadeoAccountV1Cols {
+    pub competition_id: __sdk::__query_builder::Col<CompetitionNadeoAccountV1, u32>,
+    pub login: __sdk::__query_builder::Col<CompetitionNadeoAccountV1, String>,
+    pub authenticated_at: __sdk::__query_builder::Col<CompetitionNadeoAccountV1, __sdk::Timestamp>,
+    pub retry_at: __sdk::__query_builder::Col<CompetitionNadeoAccountV1, __sdk::Timestamp>,
+    pub error: __sdk::__query_builder::Col<CompetitionNadeoAccountV1, Option<String>>,
 }
 
-impl __sdk::__query_builder::HasCols for Account {
-    type Cols = AccountCols;
+impl __sdk::__query_builder::HasCols for CompetitionNadeoAccountV1 {
+    type Cols = CompetitionNadeoAccountV1Cols;
     fn cols(table_name: &'static str) -> Self::Cols {
-        AccountCols {
+        CompetitionNadeoAccountV1Cols {
             competition_id: __sdk::__query_builder::Col::new(table_name, "competition_id"),
             login: __sdk::__query_builder::Col::new(table_name, "login"),
             authenticated_at: __sdk::__query_builder::Col::new(table_name, "authenticated_at"),
@@ -42,20 +42,20 @@ impl __sdk::__query_builder::HasCols for Account {
     }
 }
 
-/// Indexed column accessor struct for the table `Account`.
+/// Indexed column accessor struct for the table `CompetitionNadeoAccountV1`.
 ///
 /// Provides typed access to indexed columns for query building.
-pub struct AccountIxCols {
-    pub competition_id: __sdk::__query_builder::IxCol<Account, u32>,
+pub struct CompetitionNadeoAccountV1IxCols {
+    pub competition_id: __sdk::__query_builder::IxCol<CompetitionNadeoAccountV1, u32>,
 }
 
-impl __sdk::__query_builder::HasIxCols for Account {
-    type IxCols = AccountIxCols;
+impl __sdk::__query_builder::HasIxCols for CompetitionNadeoAccountV1 {
+    type IxCols = CompetitionNadeoAccountV1IxCols;
     fn ix_cols(table_name: &'static str) -> Self::IxCols {
-        AccountIxCols {
+        CompetitionNadeoAccountV1IxCols {
             competition_id: __sdk::__query_builder::IxCol::new(table_name, "competition_id"),
         }
     }
 }
 
-impl __sdk::__query_builder::CanBeLookupTable for Account {}
+impl __sdk::__query_builder::CanBeLookupTable for CompetitionNadeoAccountV1 {}

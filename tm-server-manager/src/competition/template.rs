@@ -2,16 +2,18 @@ use std::collections::HashMap;
 
 use spacetimedb::{ReducerContext, Table};
 
+use crate::leaderboard::completion::{LeaderboardCompletionRead, LeaderboardCompletionWrite};
 use crate::{
     authorization::Authorization,
     competition::{
         CompetitionPermissionsV1,
-        connection::{ConnectionRead, ConnectionWrite},
+        connection::{ConnectionRead, ConnectionWrite, action::ConnectionActionWrite},
         node::{CompetitionNodePosition, NodeHandle, NodePositionRead, NodeWrite, Vec2},
         tab_competition,
     },
     input::{InputRead, InputWrite},
     leaderboard::{LeadearboardRead, LeaderboardWrite},
+    monitoring::{MonitoringRead, MonitoringWrite},
     output::{OutputRead, OutputWrite},
     raw_server::config::{RawServerContigRead, RawServerContigWrite},
     registration::{RegistrationRead, RegistrationWrite},
@@ -230,16 +232,16 @@ pub(super) fn competition_template_instantiate(
     }
 
     let mut monitors = HashMap::new();
-    for old in crate::monitoring::in_competition(ctx, template_id).filter(|m| !m.is_template) {
+    for old in ctx
+        .monitorings_with_competition(template_id)
+        .filter(|m| !m.is_template)
+    {
         let handle = NodeHandle::MonitoringV1(old.id);
         let pos = positions
             .iter()
             .find(|p| p.node == handle)
             .map_or(Vec2::ZERO, |p| p.position);
-        monitors.insert(
-            old.id,
-            crate::monitoring::instantiate(ctx, old, new_comp.id, pos)?,
-        );
+        monitors.insert(old.id, ctx.monitoring_instantiate(old, new_comp.id, pos)?);
     }
     let mut leadearboard_map = HashMap::new();
     for old_leaderboard in leaderboards {
@@ -258,8 +260,8 @@ pub(super) fn competition_template_instantiate(
             Some(old_leaderboard),
             false,
         )?;
-        if crate::leaderboard::completion::finished(ctx, old_id).is_some() {
-            crate::leaderboard::completion::manual(ctx, new_leaderboard.id, new_comp.id);
+        if ctx.leaderboard_manual_finished(old_id).is_some() {
+            ctx.leaderboard_set_manual(new_leaderboard.id, new_comp.id);
         }
         leadearboard_map.insert(old_id, new_leaderboard);
     }
@@ -346,7 +348,11 @@ pub(super) fn competition_template_instantiate(
             ctx.connection_data_instantiate(&old_connection, &new_connection)?;
         }
         if old_connection.is_action() {
-            super::connection::action::insert_finish(ctx, new_comp.id, new_connection.id);
+            ctx.connection_action_insert_finish(
+                new_comp.id,
+                new_connection.id,
+                new_connection.target(),
+            )?;
         }
     }
 

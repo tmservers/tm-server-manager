@@ -2,7 +2,7 @@
 // WILL NOT BE SAVED. MODIFY TABLES IN YOUR MODULE SOURCE CODE INSTEAD.
 
 #![allow(unused, clippy::all)]
-use super::page_type::Page;
+use super::map_scan_page_v_1_type::MapScanPageV1;
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 /// Table handle for the table `map_scan_coverage`.
@@ -14,7 +14,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 /// but to directly chain method calls,
 /// like `ctx.db.map_scan_coverage().on_insert(...)`.
 pub struct MapScanCoverageTableHandle<'ctx> {
-    imp: __sdk::TableHandle<Page>,
+    imp: __sdk::TableHandle<MapScanPageV1>,
     ctx: std::marker::PhantomData<&'ctx super::RemoteTables>,
 }
 
@@ -22,7 +22,7 @@ pub struct MapScanCoverageTableHandle<'ctx> {
 pub struct MapScanCoverageTableAccessor;
 
 impl __sdk::TableAccessor<super::RemoteTables> for MapScanCoverageTableAccessor {
-    type Row = Page;
+    type Row = MapScanPageV1;
     type Handle<'db> = MapScanCoverageTableHandle<'db>;
 
     fn get<'db>(db: &'db super::RemoteTables) -> Self::Handle<'db> {
@@ -43,7 +43,7 @@ pub trait MapScanCoverageTableAccess {
 impl MapScanCoverageTableAccess for super::RemoteTables {
     fn map_scan_coverage(&self) -> MapScanCoverageTableHandle<'_> {
         MapScanCoverageTableHandle {
-            imp: self.imp.get_table::<Page>("map_scan_coverage"),
+            imp: self.imp.get_table::<MapScanPageV1>("map_scan_coverage"),
             ctx: std::marker::PhantomData,
         }
     }
@@ -53,25 +53,25 @@ pub struct MapScanCoverageInsertCallbackId(__sdk::CallbackId);
 pub struct MapScanCoverageDeleteCallbackId(__sdk::CallbackId);
 
 impl<'ctx> __sdk::TableLike for MapScanCoverageTableHandle<'ctx> {
-    type Row = Page;
+    type Row = MapScanPageV1;
     type EventContext = super::EventContext;
 
     fn count(&self) -> u64 {
         self.imp.count()
     }
-    fn iter(&self) -> impl Iterator<Item = Page> + '_ {
+    fn iter(&self) -> impl Iterator<Item = MapScanPageV1> + '_ {
         self.imp.iter()
     }
 }
 
 impl<'ctx> __sdk::Table for MapScanCoverageTableHandle<'ctx> {
-    type Row = Page;
+    type Row = MapScanPageV1;
     type EventContext = super::EventContext;
 
     fn count(&self) -> u64 {
         self.imp.count()
     }
-    fn iter(&self) -> impl Iterator<Item = Page> + '_ {
+    fn iter(&self) -> impl Iterator<Item = MapScanPageV1> + '_ {
         self.imp.iter()
     }
 
@@ -134,32 +134,32 @@ impl<'ctx> __sdk::WithDelete for MapScanCoverageTableHandle<'ctx> {
 
 #[doc(hidden)]
 pub(super) fn register_table(client_cache: &mut __sdk::ClientCache<super::RemoteModule>) {
-    let _table = client_cache.get_or_make_table::<Page>("map_scan_coverage");
+    let _table = client_cache.get_or_make_table::<MapScanPageV1>("map_scan_coverage");
 }
 
 #[doc(hidden)]
 pub(super) fn parse_table_update(
     raw_updates: __ws::v2::TableUpdate,
-) -> __sdk::Result<__sdk::TableUpdate<Page>> {
+) -> __sdk::Result<__sdk::TableUpdate<MapScanPageV1>> {
     __sdk::TableUpdate::parse_table_update(raw_updates).map_err(|e| {
-        __sdk::InternalError::failed_parse("TableUpdate<Page>", "TableUpdate")
+        __sdk::InternalError::failed_parse("TableUpdate<MapScanPageV1>", "TableUpdate")
             .with_cause(e)
             .into()
     })
 }
 
 #[allow(non_camel_case_types)]
-/// Extension trait for query builder access to the view `Page`.
+/// Extension trait for query builder access to the view `MapScanPageV1`.
 ///
 /// Implemented for [`__sdk::QueryTableAccessor`].
 pub trait map_scan_coverageQueryTableAccess {
     #[allow(non_snake_case)]
-    /// Get a query for a call to the view `Page` with the given arguments.
-    fn map_scan_coverage(&self, map_id: u32) -> __sdk::__query_builder::ViewCall<Page>;
+    /// Get a query for a call to the view `MapScanPageV1` with the given arguments.
+    fn map_scan_coverage(&self, map_id: u32) -> __sdk::__query_builder::ViewCall<MapScanPageV1>;
 }
 
 impl map_scan_coverageQueryTableAccess for __sdk::QueryTableAccessor {
-    fn map_scan_coverage(&self, map_id: u32) -> __sdk::__query_builder::ViewCall<Page> {
+    fn map_scan_coverage(&self, map_id: u32) -> __sdk::__query_builder::ViewCall<MapScanPageV1> {
         __sdk::__query_builder::ViewCall::new(
             "map_scan_coverage",
             [__sdk::__query_builder::SqlLiteral::to_sql_literal(map_id)],

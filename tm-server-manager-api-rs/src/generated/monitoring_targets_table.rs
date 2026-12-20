@@ -2,7 +2,7 @@
 // WILL NOT BE SAVED. MODIFY TABLES IN YOUR MODULE SOURCE CODE INSTEAD.
 
 #![allow(unused, clippy::all)]
-use super::target_v_1_type::TargetV1;
+use super::monitoring_target_v_1_type::MonitoringTargetV1;
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 /// Table handle for the table `monitoring_targets`.
@@ -14,7 +14,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 /// but to directly chain method calls,
 /// like `ctx.db.monitoring_targets().on_insert(...)`.
 pub struct MonitoringTargetsTableHandle<'ctx> {
-    imp: __sdk::TableHandle<TargetV1>,
+    imp: __sdk::TableHandle<MonitoringTargetV1>,
     ctx: std::marker::PhantomData<&'ctx super::RemoteTables>,
 }
 
@@ -22,7 +22,7 @@ pub struct MonitoringTargetsTableHandle<'ctx> {
 pub struct MonitoringTargetsTableAccessor;
 
 impl __sdk::TableAccessor<super::RemoteTables> for MonitoringTargetsTableAccessor {
-    type Row = TargetV1;
+    type Row = MonitoringTargetV1;
     type Handle<'db> = MonitoringTargetsTableHandle<'db>;
 
     fn get<'db>(db: &'db super::RemoteTables) -> Self::Handle<'db> {
@@ -43,7 +43,9 @@ pub trait MonitoringTargetsTableAccess {
 impl MonitoringTargetsTableAccess for super::RemoteTables {
     fn monitoring_targets(&self) -> MonitoringTargetsTableHandle<'_> {
         MonitoringTargetsTableHandle {
-            imp: self.imp.get_table::<TargetV1>("monitoring_targets"),
+            imp: self
+                .imp
+                .get_table::<MonitoringTargetV1>("monitoring_targets"),
             ctx: std::marker::PhantomData,
         }
     }
@@ -53,25 +55,25 @@ pub struct MonitoringTargetsInsertCallbackId(__sdk::CallbackId);
 pub struct MonitoringTargetsDeleteCallbackId(__sdk::CallbackId);
 
 impl<'ctx> __sdk::TableLike for MonitoringTargetsTableHandle<'ctx> {
-    type Row = TargetV1;
+    type Row = MonitoringTargetV1;
     type EventContext = super::EventContext;
 
     fn count(&self) -> u64 {
         self.imp.count()
     }
-    fn iter(&self) -> impl Iterator<Item = TargetV1> + '_ {
+    fn iter(&self) -> impl Iterator<Item = MonitoringTargetV1> + '_ {
         self.imp.iter()
     }
 }
 
 impl<'ctx> __sdk::Table for MonitoringTargetsTableHandle<'ctx> {
-    type Row = TargetV1;
+    type Row = MonitoringTargetV1;
     type EventContext = super::EventContext;
 
     fn count(&self) -> u64 {
         self.imp.count()
     }
-    fn iter(&self) -> impl Iterator<Item = TargetV1> + '_ {
+    fn iter(&self) -> impl Iterator<Item = MonitoringTargetV1> + '_ {
         self.imp.iter()
     }
 
@@ -134,32 +136,38 @@ impl<'ctx> __sdk::WithDelete for MonitoringTargetsTableHandle<'ctx> {
 
 #[doc(hidden)]
 pub(super) fn register_table(client_cache: &mut __sdk::ClientCache<super::RemoteModule>) {
-    let _table = client_cache.get_or_make_table::<TargetV1>("monitoring_targets");
+    let _table = client_cache.get_or_make_table::<MonitoringTargetV1>("monitoring_targets");
 }
 
 #[doc(hidden)]
 pub(super) fn parse_table_update(
     raw_updates: __ws::v2::TableUpdate,
-) -> __sdk::Result<__sdk::TableUpdate<TargetV1>> {
+) -> __sdk::Result<__sdk::TableUpdate<MonitoringTargetV1>> {
     __sdk::TableUpdate::parse_table_update(raw_updates).map_err(|e| {
-        __sdk::InternalError::failed_parse("TableUpdate<TargetV1>", "TableUpdate")
+        __sdk::InternalError::failed_parse("TableUpdate<MonitoringTargetV1>", "TableUpdate")
             .with_cause(e)
             .into()
     })
 }
 
 #[allow(non_camel_case_types)]
-/// Extension trait for query builder access to the view `TargetV1`.
+/// Extension trait for query builder access to the view `MonitoringTargetV1`.
 ///
 /// Implemented for [`__sdk::QueryTableAccessor`].
 pub trait monitoring_targetsQueryTableAccess {
     #[allow(non_snake_case)]
-    /// Get a query for a call to the view `TargetV1` with the given arguments.
-    fn monitoring_targets(&self, monitoring_id: u32) -> __sdk::__query_builder::ViewCall<TargetV1>;
+    /// Get a query for a call to the view `MonitoringTargetV1` with the given arguments.
+    fn monitoring_targets(
+        &self,
+        monitoring_id: u32,
+    ) -> __sdk::__query_builder::ViewCall<MonitoringTargetV1>;
 }
 
 impl monitoring_targetsQueryTableAccess for __sdk::QueryTableAccessor {
-    fn monitoring_targets(&self, monitoring_id: u32) -> __sdk::__query_builder::ViewCall<TargetV1> {
+    fn monitoring_targets(
+        &self,
+        monitoring_id: u32,
+    ) -> __sdk::__query_builder::ViewCall<MonitoringTargetV1> {
         __sdk::__query_builder::ViewCall::new(
             "monitoring_targets",
             [__sdk::__query_builder::SqlLiteral::to_sql_literal(

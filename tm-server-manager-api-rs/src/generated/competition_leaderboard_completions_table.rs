@@ -2,8 +2,8 @@
 // WILL NOT BE SAVED. MODIFY TABLES IN YOUR MODULE SOURCE CODE INSTEAD.
 
 #![allow(unused, clippy::all)]
-use super::completion_type::Completion;
-use super::required_scan_type::RequiredScan;
+use super::leaderboard_completion_v_1_type::LeaderboardCompletionV1;
+use super::leaderboard_scan_requirement_v_1_type::LeaderboardScanRequirementV1;
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 /// Table handle for the table `competition_leaderboard_completions`.
@@ -15,7 +15,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 /// but to directly chain method calls,
 /// like `ctx.db.competition_leaderboard_completions().on_insert(...)`.
 pub struct CompetitionLeaderboardCompletionsTableHandle<'ctx> {
-    imp: __sdk::TableHandle<Completion>,
+    imp: __sdk::TableHandle<LeaderboardCompletionV1>,
     ctx: std::marker::PhantomData<&'ctx super::RemoteTables>,
 }
 
@@ -23,7 +23,7 @@ pub struct CompetitionLeaderboardCompletionsTableHandle<'ctx> {
 pub struct CompetitionLeaderboardCompletionsTableAccessor;
 
 impl __sdk::TableAccessor<super::RemoteTables> for CompetitionLeaderboardCompletionsTableAccessor {
-    type Row = Completion;
+    type Row = LeaderboardCompletionV1;
     type Handle<'db> = CompetitionLeaderboardCompletionsTableHandle<'db>;
 
     fn get<'db>(db: &'db super::RemoteTables) -> Self::Handle<'db> {
@@ -50,7 +50,7 @@ impl CompetitionLeaderboardCompletionsTableAccess for super::RemoteTables {
         CompetitionLeaderboardCompletionsTableHandle {
             imp: self
                 .imp
-                .get_table::<Completion>("competition_leaderboard_completions"),
+                .get_table::<LeaderboardCompletionV1>("competition_leaderboard_completions"),
             ctx: std::marker::PhantomData,
         }
     }
@@ -60,25 +60,25 @@ pub struct CompetitionLeaderboardCompletionsInsertCallbackId(__sdk::CallbackId);
 pub struct CompetitionLeaderboardCompletionsDeleteCallbackId(__sdk::CallbackId);
 
 impl<'ctx> __sdk::TableLike for CompetitionLeaderboardCompletionsTableHandle<'ctx> {
-    type Row = Completion;
+    type Row = LeaderboardCompletionV1;
     type EventContext = super::EventContext;
 
     fn count(&self) -> u64 {
         self.imp.count()
     }
-    fn iter(&self) -> impl Iterator<Item = Completion> + '_ {
+    fn iter(&self) -> impl Iterator<Item = LeaderboardCompletionV1> + '_ {
         self.imp.iter()
     }
 }
 
 impl<'ctx> __sdk::Table for CompetitionLeaderboardCompletionsTableHandle<'ctx> {
-    type Row = Completion;
+    type Row = LeaderboardCompletionV1;
     type EventContext = super::EventContext;
 
     fn count(&self) -> u64 {
         self.imp.count()
     }
-    fn iter(&self) -> impl Iterator<Item = Completion> + '_ {
+    fn iter(&self) -> impl Iterator<Item = LeaderboardCompletionV1> + '_ {
         self.imp.iter()
     }
 
@@ -141,39 +141,39 @@ impl<'ctx> __sdk::WithDelete for CompetitionLeaderboardCompletionsTableHandle<'c
 
 #[doc(hidden)]
 pub(super) fn register_table(client_cache: &mut __sdk::ClientCache<super::RemoteModule>) {
-    let _table =
-        client_cache.get_or_make_table::<Completion>("competition_leaderboard_completions");
+    let _table = client_cache
+        .get_or_make_table::<LeaderboardCompletionV1>("competition_leaderboard_completions");
 }
 
 #[doc(hidden)]
 pub(super) fn parse_table_update(
     raw_updates: __ws::v2::TableUpdate,
-) -> __sdk::Result<__sdk::TableUpdate<Completion>> {
+) -> __sdk::Result<__sdk::TableUpdate<LeaderboardCompletionV1>> {
     __sdk::TableUpdate::parse_table_update(raw_updates).map_err(|e| {
-        __sdk::InternalError::failed_parse("TableUpdate<Completion>", "TableUpdate")
+        __sdk::InternalError::failed_parse("TableUpdate<LeaderboardCompletionV1>", "TableUpdate")
             .with_cause(e)
             .into()
     })
 }
 
 #[allow(non_camel_case_types)]
-/// Extension trait for query builder access to the view `Completion`.
+/// Extension trait for query builder access to the view `LeaderboardCompletionV1`.
 ///
 /// Implemented for [`__sdk::QueryTableAccessor`].
 pub trait competition_leaderboard_completionsQueryTableAccess {
     #[allow(non_snake_case)]
-    /// Get a query for a call to the view `Completion` with the given arguments.
+    /// Get a query for a call to the view `LeaderboardCompletionV1` with the given arguments.
     fn competition_leaderboard_completions(
         &self,
         competition_id: u32,
-    ) -> __sdk::__query_builder::ViewCall<Completion>;
+    ) -> __sdk::__query_builder::ViewCall<LeaderboardCompletionV1>;
 }
 
 impl competition_leaderboard_completionsQueryTableAccess for __sdk::QueryTableAccessor {
     fn competition_leaderboard_completions(
         &self,
         competition_id: u32,
-    ) -> __sdk::__query_builder::ViewCall<Completion> {
+    ) -> __sdk::__query_builder::ViewCall<LeaderboardCompletionV1> {
         __sdk::__query_builder::ViewCall::new(
             "competition_leaderboard_completions",
             [__sdk::__query_builder::SqlLiteral::to_sql_literal(

@@ -6,7 +6,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub struct Page {
+pub struct MapScanPageV1 {
     pub id: u64,
     pub map_id: u32,
     pub offset: u32,
@@ -22,33 +22,33 @@ pub struct Page {
     pub leased_until: __sdk::Timestamp,
 }
 
-impl __sdk::InModule for Page {
+impl __sdk::InModule for MapScanPageV1 {
     type Module = super::RemoteModule;
 }
 
-/// Column accessor struct for the table `Page`.
+/// Column accessor struct for the table `MapScanPageV1`.
 ///
 /// Provides typed access to columns for query building.
-pub struct PageCols {
-    pub id: __sdk::__query_builder::Col<Page, u64>,
-    pub map_id: __sdk::__query_builder::Col<Page, u32>,
-    pub offset: __sdk::__query_builder::Col<Page, u32>,
-    pub interval_seconds: __sdk::__query_builder::Col<Page, u32>,
-    pub last_success: __sdk::__query_builder::Col<Page, Option<__sdk::Timestamp>>,
-    pub last_start: __sdk::__query_builder::Col<Page, Option<__sdk::Timestamp>>,
-    pub claimed: __sdk::__query_builder::Col<Page, __sdk::Timestamp>,
-    pub count: __sdk::__query_builder::Col<Page, u32>,
-    pub next: __sdk::__query_builder::Col<Page, __sdk::Timestamp>,
-    pub failures: __sdk::__query_builder::Col<Page, u32>,
-    pub error: __sdk::__query_builder::Col<Page, Option<String>>,
-    pub revision: __sdk::__query_builder::Col<Page, u64>,
-    pub leased_until: __sdk::__query_builder::Col<Page, __sdk::Timestamp>,
+pub struct MapScanPageV1Cols {
+    pub id: __sdk::__query_builder::Col<MapScanPageV1, u64>,
+    pub map_id: __sdk::__query_builder::Col<MapScanPageV1, u32>,
+    pub offset: __sdk::__query_builder::Col<MapScanPageV1, u32>,
+    pub interval_seconds: __sdk::__query_builder::Col<MapScanPageV1, u32>,
+    pub last_success: __sdk::__query_builder::Col<MapScanPageV1, Option<__sdk::Timestamp>>,
+    pub last_start: __sdk::__query_builder::Col<MapScanPageV1, Option<__sdk::Timestamp>>,
+    pub claimed: __sdk::__query_builder::Col<MapScanPageV1, __sdk::Timestamp>,
+    pub count: __sdk::__query_builder::Col<MapScanPageV1, u32>,
+    pub next: __sdk::__query_builder::Col<MapScanPageV1, __sdk::Timestamp>,
+    pub failures: __sdk::__query_builder::Col<MapScanPageV1, u32>,
+    pub error: __sdk::__query_builder::Col<MapScanPageV1, Option<String>>,
+    pub revision: __sdk::__query_builder::Col<MapScanPageV1, u64>,
+    pub leased_until: __sdk::__query_builder::Col<MapScanPageV1, __sdk::Timestamp>,
 }
 
-impl __sdk::__query_builder::HasCols for Page {
-    type Cols = PageCols;
+impl __sdk::__query_builder::HasCols for MapScanPageV1 {
+    type Cols = MapScanPageV1Cols;
     fn cols(table_name: &'static str) -> Self::Cols {
-        PageCols {
+        MapScanPageV1Cols {
             id: __sdk::__query_builder::Col::new(table_name, "id"),
             map_id: __sdk::__query_builder::Col::new(table_name, "map_id"),
             offset: __sdk::__query_builder::Col::new(table_name, "offset"),
@@ -66,22 +66,22 @@ impl __sdk::__query_builder::HasCols for Page {
     }
 }
 
-/// Indexed column accessor struct for the table `Page`.
+/// Indexed column accessor struct for the table `MapScanPageV1`.
 ///
 /// Provides typed access to indexed columns for query building.
-pub struct PageIxCols {
-    pub id: __sdk::__query_builder::IxCol<Page, u64>,
-    pub map_id: __sdk::__query_builder::IxCol<Page, u32>,
+pub struct MapScanPageV1IxCols {
+    pub id: __sdk::__query_builder::IxCol<MapScanPageV1, u64>,
+    pub map_id: __sdk::__query_builder::IxCol<MapScanPageV1, u32>,
 }
 
-impl __sdk::__query_builder::HasIxCols for Page {
-    type IxCols = PageIxCols;
+impl __sdk::__query_builder::HasIxCols for MapScanPageV1 {
+    type IxCols = MapScanPageV1IxCols;
     fn ix_cols(table_name: &'static str) -> Self::IxCols {
-        PageIxCols {
+        MapScanPageV1IxCols {
             id: __sdk::__query_builder::IxCol::new(table_name, "id"),
             map_id: __sdk::__query_builder::IxCol::new(table_name, "map_id"),
         }
     }
 }
 
-impl __sdk::__query_builder::CanBeLookupTable for Page {}
+impl __sdk::__query_builder::CanBeLookupTable for MapScanPageV1 {}

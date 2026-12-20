@@ -1,5 +1,7 @@
 use spacetimedb::{ReducerContext, SpacetimeType, reducer, table};
 
+use crate::leaderboard::completion::LeaderboardFinalization;
+use crate::monitoring::MonitoringFinalization;
 use crate::{
     authorization::Authorization,
     competition::{
@@ -36,7 +38,8 @@ impl TabConnectionAction {
                 }
                 NodeHandle::CompetitionV1(_) => unreachable!(),
                 NodeHandle::ScheduleV1(_) => unreachable!(),
-                NodeHandle::ServerV1(_) | NodeHandle::MonitoringV1(_) => unreachable!(),
+                NodeHandle::ServerV1(_) => unreachable!(),
+                NodeHandle::MonitoringV1(_) => ConnectionAction::FinishMonitoring,
                 NodeHandle::InputV1(_) => unreachable!(),
                 NodeHandle::OutputV1(_) => unreachable!(),
                 NodeHandle::LeaderboardV1(_) => ConnectionAction::FinishLeaderboard,
@@ -117,6 +120,7 @@ enum ConnectionAction {
     MatchV1(ConnectionActionMatch),
     RegistrationV1(ConnectionActionRegistration),
     FinishLeaderboard,
+    FinishMonitoring,
 }
 
 impl ConnectionAction {
@@ -138,15 +142,6 @@ enum ConnectionActionMatch {
 enum ConnectionActionRegistration {
     Open,
     Close,
-}
-
-pub(crate) fn insert_finish(ctx: &ReducerContext, competition_id: u32, connection_id: u32) {
-    use spacetimedb::Table;
-    ctx.db.tab_connection_action().insert(TabConnectionAction {
-        competition_id,
-        connection_id,
-        action: ConnectionAction::FinishLeaderboard,
-    });
 }
 
 pub(super) fn try_exec_action(
@@ -178,10 +173,15 @@ pub(super) fn try_exec_action(
             }
         }
         NodeHandle::CompetitionV1(_) => unreachable!(),
-        NodeHandle::ServerV1(_) | NodeHandle::MonitoringV1(_) => unreachable!(),
+        NodeHandle::ServerV1(_) => unreachable!(),
+        NodeHandle::MonitoringV1(id) => {
+            if let Err(e) = ctx.monitoring_begin_finalization(id, cutoff) {
+                log::error!("Failed to finish monitoring {id}: {e}");
+            }
+        }
         NodeHandle::ScheduleV1(_) => unreachable!(),
         NodeHandle::LeaderboardV1(id) => {
-            if let Err(e) = crate::leaderboard::completion::begin(ctx, id, cutoff) {
+            if let Err(e) = ctx.leaderboard_begin_finalization(id, cutoff) {
                 log::error!("Failed to finish leaderboard {id}: {e}");
             }
         }
@@ -217,9 +217,32 @@ pub(super) fn try_exec_action(
 }
 
 pub(crate) trait ConnectionActionWrite {
+    fn connection_action_insert_finish(
+        &self,
+        competition_id: u32,
+        connection_id: u32,
+        target: NodeHandle,
+    ) -> Result<(), String>;
     fn connection_action_delete(&self, connection_id: u32);
 }
 impl<Db: spacetimedb::CtxDbWrite> ConnectionActionWrite for Db {
+    fn connection_action_insert_finish(
+        &self,
+        competition_id: u32,
+        connection_id: u32,
+        target: NodeHandle,
+    ) -> Result<(), String> {
+        use spacetimedb::Table;
+        self.db()
+            .tab_connection_action()
+            .insert(TabConnectionAction::new(
+                target,
+                competition_id,
+                connection_id,
+            )?);
+        Ok(())
+    }
+
     fn connection_action_delete(&self, connection_id: u32) {
         self.db()
             .tab_connection_action()

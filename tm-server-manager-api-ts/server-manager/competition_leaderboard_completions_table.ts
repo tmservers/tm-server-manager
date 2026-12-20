@@ -10,7 +10,7 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 import {
-  RequiredScan,
+  LeaderboardScanRequirementV1,
 } from "./types";
 
 
@@ -21,7 +21,7 @@ export default __t.row({
   requested: __t.option(__t.timestamp()),
   finalizedAt: __t.option(__t.timestamp()).name("finalized_at"),
   get required() {
-    return __t.array(RequiredScan);
+    return __t.array(LeaderboardScanRequirementV1);
   },
   error: __t.option(__t.string()),
 });

@@ -15,6 +15,8 @@ pub enum ConnectionAction {
     RegistrationV1(ConnectionActionRegistration),
 
     FinishLeaderboard,
+
+    FinishMonitoring,
 }
 
 impl __sdk::InModule for ConnectionAction {

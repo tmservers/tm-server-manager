@@ -2,7 +2,7 @@
 // WILL NOT BE SAVED. MODIFY TABLES IN YOUR MODULE SOURCE CODE INSTEAD.
 
 #![allow(unused, clippy::all)]
-use super::account_type::Account;
+use super::competition_nadeo_account_v_1_type::CompetitionNadeoAccountV1;
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 /// Table handle for the table `competition_nadeo_account`.
@@ -14,7 +14,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 /// but to directly chain method calls,
 /// like `ctx.db.competition_nadeo_account().on_insert(...)`.
 pub struct CompetitionNadeoAccountTableHandle<'ctx> {
-    imp: __sdk::TableHandle<Account>,
+    imp: __sdk::TableHandle<CompetitionNadeoAccountV1>,
     ctx: std::marker::PhantomData<&'ctx super::RemoteTables>,
 }
 
@@ -22,7 +22,7 @@ pub struct CompetitionNadeoAccountTableHandle<'ctx> {
 pub struct CompetitionNadeoAccountTableAccessor;
 
 impl __sdk::TableAccessor<super::RemoteTables> for CompetitionNadeoAccountTableAccessor {
-    type Row = Account;
+    type Row = CompetitionNadeoAccountV1;
     type Handle<'db> = CompetitionNadeoAccountTableHandle<'db>;
 
     fn get<'db>(db: &'db super::RemoteTables) -> Self::Handle<'db> {
@@ -43,7 +43,9 @@ pub trait CompetitionNadeoAccountTableAccess {
 impl CompetitionNadeoAccountTableAccess for super::RemoteTables {
     fn competition_nadeo_account(&self) -> CompetitionNadeoAccountTableHandle<'_> {
         CompetitionNadeoAccountTableHandle {
-            imp: self.imp.get_table::<Account>("competition_nadeo_account"),
+            imp: self
+                .imp
+                .get_table::<CompetitionNadeoAccountV1>("competition_nadeo_account"),
             ctx: std::marker::PhantomData,
         }
     }
@@ -53,25 +55,25 @@ pub struct CompetitionNadeoAccountInsertCallbackId(__sdk::CallbackId);
 pub struct CompetitionNadeoAccountDeleteCallbackId(__sdk::CallbackId);
 
 impl<'ctx> __sdk::TableLike for CompetitionNadeoAccountTableHandle<'ctx> {
-    type Row = Account;
+    type Row = CompetitionNadeoAccountV1;
     type EventContext = super::EventContext;
 
     fn count(&self) -> u64 {
         self.imp.count()
     }
-    fn iter(&self) -> impl Iterator<Item = Account> + '_ {
+    fn iter(&self) -> impl Iterator<Item = CompetitionNadeoAccountV1> + '_ {
         self.imp.iter()
     }
 }
 
 impl<'ctx> __sdk::Table for CompetitionNadeoAccountTableHandle<'ctx> {
-    type Row = Account;
+    type Row = CompetitionNadeoAccountV1;
     type EventContext = super::EventContext;
 
     fn count(&self) -> u64 {
         self.imp.count()
     }
-    fn iter(&self) -> impl Iterator<Item = Account> + '_ {
+    fn iter(&self) -> impl Iterator<Item = CompetitionNadeoAccountV1> + '_ {
         self.imp.iter()
     }
 
@@ -134,38 +136,39 @@ impl<'ctx> __sdk::WithDelete for CompetitionNadeoAccountTableHandle<'ctx> {
 
 #[doc(hidden)]
 pub(super) fn register_table(client_cache: &mut __sdk::ClientCache<super::RemoteModule>) {
-    let _table = client_cache.get_or_make_table::<Account>("competition_nadeo_account");
+    let _table =
+        client_cache.get_or_make_table::<CompetitionNadeoAccountV1>("competition_nadeo_account");
 }
 
 #[doc(hidden)]
 pub(super) fn parse_table_update(
     raw_updates: __ws::v2::TableUpdate,
-) -> __sdk::Result<__sdk::TableUpdate<Account>> {
+) -> __sdk::Result<__sdk::TableUpdate<CompetitionNadeoAccountV1>> {
     __sdk::TableUpdate::parse_table_update(raw_updates).map_err(|e| {
-        __sdk::InternalError::failed_parse("TableUpdate<Account>", "TableUpdate")
+        __sdk::InternalError::failed_parse("TableUpdate<CompetitionNadeoAccountV1>", "TableUpdate")
             .with_cause(e)
             .into()
     })
 }
 
 #[allow(non_camel_case_types)]
-/// Extension trait for query builder access to the view `Account`.
+/// Extension trait for query builder access to the view `CompetitionNadeoAccountV1`.
 ///
 /// Implemented for [`__sdk::QueryTableAccessor`].
 pub trait competition_nadeo_accountQueryTableAccess {
     #[allow(non_snake_case)]
-    /// Get a query for a call to the view `Account` with the given arguments.
+    /// Get a query for a call to the view `CompetitionNadeoAccountV1` with the given arguments.
     fn competition_nadeo_account(
         &self,
         competition_id: u32,
-    ) -> __sdk::__query_builder::ViewCall<Account>;
+    ) -> __sdk::__query_builder::ViewCall<CompetitionNadeoAccountV1>;
 }
 
 impl competition_nadeo_accountQueryTableAccess for __sdk::QueryTableAccessor {
     fn competition_nadeo_account(
         &self,
         competition_id: u32,
-    ) -> __sdk::__query_builder::ViewCall<Account> {
+    ) -> __sdk::__query_builder::ViewCall<CompetitionNadeoAccountV1> {
         __sdk::__query_builder::ViewCall::new(
             "competition_nadeo_account",
             [__sdk::__query_builder::SqlLiteral::to_sql_literal(

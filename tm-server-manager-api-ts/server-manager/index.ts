@@ -80,8 +80,10 @@ import MemberAssignPermissionReducer from "./member_assign_permission_reducer";
 import MemberRemoveReducer from "./member_remove_reducer";
 import MigrationConnectionDataToV2Reducer from "./migration_connection_data_to_v_2_reducer";
 import MigrationLeaderboardToV3Reducer from "./migration_leaderboard_to_v_3_reducer";
+import MonitoringAcceptAvailableReducer from "./monitoring_accept_available_reducer";
 import MonitoringConfiguredReducer from "./monitoring_configured_reducer";
 import MonitoringCreateReducer from "./monitoring_create_reducer";
+import MonitoringFinishReducer from "./monitoring_finish_reducer";
 import MonitoringPauseReducer from "./monitoring_pause_reducer";
 import MonitoringScanNowReducer from "./monitoring_scan_now_reducer";
 import MonitoringStartReducer from "./monitoring_start_reducer";
@@ -764,8 +766,10 @@ const reducersSchema = __reducers(
   __reducerSchema("member_remove", MemberRemoveReducer),
   __reducerSchema("migration_connection_data_to_v2", MigrationConnectionDataToV2Reducer),
   __reducerSchema("migration_leaderboard_to_v3", MigrationLeaderboardToV3Reducer),
+  __reducerSchema("monitoring_accept_available", MonitoringAcceptAvailableReducer),
   __reducerSchema("monitoring_configured", MonitoringConfiguredReducer),
   __reducerSchema("monitoring_create", MonitoringCreateReducer),
+  __reducerSchema("monitoring_finish", MonitoringFinishReducer),
   __reducerSchema("monitoring_pause", MonitoringPauseReducer),
   __reducerSchema("monitoring_scan_now", MonitoringScanNowReducer),
   __reducerSchema("monitoring_start", MonitoringStartReducer),
