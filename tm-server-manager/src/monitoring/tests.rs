@@ -1,0 +1,169 @@
+use super::scan::MapScanRead;
+use super::*;
+use crate::{
+    competition::node::NodeRead,
+    pipeline::LbSettingsV3,
+    test_world::{COMPETITION, World},
+};
+use spacetimedb::{
+    Timestamp,
+    http::{Body, Response},
+};
+
+pub(super) fn setup(world: &World, limit: u32, interval: u32) -> u32 {
+    let respond = |_: &spacetimedb::test_utils::TestContext, req: spacetimedb::http::Request| {
+        let url = req.uri().to_string();
+        let body = if url.contains("authentication/token/basic") {
+            r#"{"accessToken":"access","refreshToken":"refresh"}"#
+        } else if url.contains("maps/?mapUidList=abc") {
+            r#" [{"mapUid":"abc","name":"Map","author":"00000000-0000-4000-8000-000000000001","authorScore":50000,"goldScore":51000,"silverScore":52000,"bronzeScore":53000}]"#
+        } else {
+            assert!(url.contains("/Personal_Best/map/abc/top?onlyWorld=true&offset=0&length=100"));
+            r#"{"groupUid":"Personal_Best","mapUid":"abc","tops":[{"zoneName":"World","top":[{"accountId":"6ec3711d-a722-4bc3-b952-96e80410b7ff","position":51,"score":53145,"timestamp":1658783398}]}]}"#
+        };
+        Ok(Response::<()>::builder()
+            .status(200)
+            .body(Body::from_bytes(body.to_owned()))
+            .unwrap())
+    };
+    let mut procedure = world
+        .test
+        .procedure_context_builder(World::owner_auth())
+        .http(respond)
+        .build();
+    crate::nadeo::competition_nadeo_account_set(
+        &mut procedure,
+        COMPETITION,
+        "server".into(),
+        "test".into(),
+    )
+    .unwrap();
+    let id = world.as_owner(|ctx| {
+        monitoring_create(ctx, "Monitor".into(), COMPETITION, Vec2::ZERO, false)?;
+        Ok(ctx
+            .monitorings_with_competition(COMPETITION)
+            .map(|m| m.id)
+            .max()
+            .unwrap())
+    });
+    monitoring_target_add(&mut procedure, id, "abc".into(), limit, interval).unwrap();
+    world.as_owner(|ctx| {
+        monitoring_configured(ctx, id)?;
+        monitoring_start(ctx, id)
+    });
+    id
+}
+
+#[test]
+fn bronze_fallback_includes_empty_maps_and_players_without_records() {
+    use crate::pipeline::{
+        evaluate_steps,
+        steps::script::{LbScriptOutput, LbScriptSettings},
+    };
+    let world = World::new();
+    let id = setup(&world, 100, 60);
+    let monitor = NodeHandle::MonitoringV1(id);
+    world.as_owner(|ctx| {
+        monitoring_pause(ctx, id)?;
+        monitoring_unconfigure(ctx, id)?;
+        for i in 1..25 {
+            let map = ctx.tm_map_insert(TabTmMap::new(
+                format!("Map {i}"),
+                format!("map{i}"),
+                1,
+                40000,
+                45000,
+                50000,
+                60000 + i,
+            ))?;
+            ctx.db.tab_monitoring_target().insert(MonitoringTargetV1 {
+                id: 0,
+                monitoring_id: id,
+                map_id: map.id,
+                limit: 100,
+                interval_seconds: 60,
+            });
+        }
+        monitoring_configured(ctx, id)
+    });
+    let board = world.finished_leaderboard("Tournament");
+    world.feed(board, monitor, vec![]);
+    let view = world.test.anonymous_view_context();
+    let cx = LbContext::new(&view, board);
+    assert_eq!(cx.monitored_map_ids().len(), 25);
+    assert_eq!(cx.monitored_map_ids(), cx.at(monitor).monitored_map_ids());
+    let mut entries = view.node_resolve_output_data(monitor).unwrap();
+    let player = entries[0].user_id;
+    let register = |id| LbEntry::new(id, LbEntryKind::Standing, 1, NodeHandle::RegistrationV1(1));
+    entries.extend([register(player), register(player + 1)]);
+    let script = |source: String| {
+        LbSettingsV3::Script(LbScriptSettings {
+            source,
+            output: LbScriptOutput::Standings,
+        })
+    };
+    let source = include_str!("../../../tm-server-manager-book/src/bronze_fallback.rhai");
+    let rows = evaluate_steps(&cx, &[script(source.into())], entries.clone()).unwrap();
+    // The first map's real 53145 is slower than bronze (53000). Never cap a driven time.
+    let baseline = 53000 + 24 * 60000 + 300;
+    assert_eq!(
+        rows.iter()
+            .map(|r| (r.user_id, r.time, r.position))
+            .collect::<Vec<_>>(),
+        vec![(player + 1, baseline, 1), (player, baseline + 145, 2)]
+    );
+    let mut fast = entries[0];
+    fast.user_id = player + 2;
+    fast.time = 50000;
+    entries.push(fast);
+    let rows = evaluate_steps(&cx, &[script(source.into())], entries.clone()).unwrap();
+    assert_eq!((rows[0].user_id, rows[0].time), (player + 2, baseline - 3000));
+    entries.remove(1);
+    let rows = evaluate_steps(
+        &cx,
+        &[script(source.replace(
+            "registered_only = false",
+            "registered_only = true",
+        ))],
+        entries,
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].user_id, player + 1);
+}
+
+#[test]
+fn shared_scans_and_pipeline_keep_achievement_time() {
+    let world = World::new();
+    let full = setup(&world, 0, 300);
+    let fast = setup(&world, 100, 30);
+    let origin = NodeHandle::MonitoringV1(full);
+    let cx = world.test.anonymous_view_context();
+    let rows = cx.node_resolve_output_data(origin).unwrap();
+    assert_eq!(rows.len(), 1);
+    let r = rows[0];
+    assert_eq!((r.position, r.time), (1, 53145));
+    let t = Timestamp::from_micros_since_unix_epoch(1658783398000000);
+    assert_eq!(r.timestamp, Some(t));
+    assert_eq!(scan::interval(&cx.map_scan_demand(r.map_id, 0)), 30);
+    assert_eq!(scan::interval(&cx.map_scan_demand(r.map_id, 100)), 300);
+    world.as_owner(|ctx| monitoring_pause(ctx, fast));
+    let cx = world.test.anonymous_view_context();
+    assert_eq!(scan::interval(&cx.map_scan_demand(r.map_id, 0)), 300);
+    let target = world.finished_leaderboard("Cut");
+    world.feed(
+        target,
+        origin,
+        vec![LbSettingsV3::AchievedSince(
+            t + std::time::Duration::from_secs(1),
+        )],
+    );
+    assert!(
+        world
+            .test
+            .anonymous_view_context()
+            .node_resolve_output_data(target)
+            .unwrap()
+            .is_empty()
+    );
+}

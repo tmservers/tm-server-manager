@@ -1,7 +1,7 @@
 //! Leaderboard steps written as Rhai scripts.
 //!
 //! A script defines `fn step(cx, entries)` and returns the new entries, everything else of it is ignored.
-//! Scripts can only read the database through `cx`, which only does point lookups,
+//! Scripts can only read the database through `cx`, which uses indexed lookups,
 //! so a view evaluating them only depends on the rows they read.
 //!
 //! SpacetimeDB modules cannot keep anything in statics, so the engine is built once per call by [`LbContext`]
@@ -18,6 +18,7 @@ use spacetimedb::SpacetimeType;
 
 use crate::{
     competition::{CompetitionPermissionsV1, node::NodeHandle},
+    maps::TmMapRead,
     pipeline::{
         LbEntry, LbEntryKind, LbParams, LbParticipant, LbSettingsV3, LbStep,
         context::LbContext,
@@ -289,6 +290,7 @@ fn register_node(engine: &mut Engine) {
             NodeHandle::OutputV1(_) => "Output",
             NodeHandle::RegistrationV1(_) => "Registration",
             NodeHandle::LeaderboardV1(_) => "Leaderboard",
+            NodeHandle::MonitoringV1(_) => "Monitoring",
         })
         .register_fn("==", |a: NodeHandle, b: NodeHandle| a == b)
         .register_fn("!=", |a: NodeHandle, b: NodeHandle| a != b)
@@ -316,6 +318,37 @@ fn register_context(engine: &mut Engine) {
     engine
         .register_type_with_name::<LbContext>("Context")
         .register_get("origin", |cx: &mut LbContext| cx.origin())
+        .register_fn(
+            "map_info",
+            |cx: &mut LbContext, map_id: INT| -> ScriptResult<Dynamic> {
+                let Some(map) = cx.tm_map_find(int("map_id", map_id)?) else {
+                    return Ok(Dynamic::UNIT);
+                };
+                let mut info = Map::new();
+                info.insert("id".into(), id(map.id)?.into());
+                info.insert("uid".into(), map.uid.into());
+                info.insert("name".into(), map.name.into());
+                info.insert("author_user_id".into(), id(map.author_user_id)?.into());
+                for (name, value) in [
+                    ("author_time", map.author_time),
+                    ("gold_time", map.gold_time),
+                    ("silver_time", map.silver_time),
+                    ("bronze_time", map.bronze_time),
+                ] {
+                    info.insert(name.into(), int::<INT, _>(name, value)?.into());
+                }
+                Ok(info.into())
+            },
+        )
+        .register_fn(
+            "monitored_map_ids",
+            |cx: &mut LbContext| -> ScriptResult<Array> {
+                cx.monitored_map_ids()
+                    .into_iter()
+                    .map(|map| id(map).map(Dynamic::from))
+                    .collect()
+            },
+        )
         // A standing without results, which belongs to the node the script runs for.
         .register_fn(
             "standing",
@@ -517,7 +550,7 @@ mod tests {
             LbScriptOutput::Standings,
         );
 
-        let rows = |entries: Vec<LbEntry>| -> Vec<(u32, u16, i32, NodeHandle, LbEntryKind)> {
+        let rows = |entries: Vec<LbEntry>| -> Vec<(u32, u32, i32, NodeHandle, LbEntryKind)> {
             entries
                 .iter()
                 .map(|e| (e.user_id, e.position, e.score, e.get_node(), e.kind))
@@ -671,7 +704,7 @@ mod tests {
 
         // Player 1 was first and sixth, player 2 second and third, both have 33 points.
         // Player 1 has a win, so they are ahead although player 2 appeared first.
-        let rows: Vec<(u32, u16, i32)> = standings
+        let rows: Vec<(u32, u32, i32)> = standings
             .iter()
             .map(|e| (e.user_id, e.position, e.score))
             .collect();

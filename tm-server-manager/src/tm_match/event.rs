@@ -492,7 +492,7 @@ mod tests {
     }
 
     /// The rounds of [two_rounds_played] as [World::rounds] has them.
-    fn two_rounds(a: &str, b: &str) -> Vec<(u16, String, i32, u16)> {
+    fn two_rounds(a: &str, b: &str) -> Vec<(u16, String, i32, u32)> {
         vec![
             (1, a.into(), 10, 1),
             (1, b.into(), 6, 2),

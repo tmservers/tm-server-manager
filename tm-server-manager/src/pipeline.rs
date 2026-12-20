@@ -51,6 +51,8 @@ pub(crate) enum LbSettingsV3 {
     /// Merges all entries of every team into one standing of the team, entries without a team are left out.
     MergeTeams(LbMergeSettingsV2),
     Script(LbScriptSettings),
+    /// Keep achievements from the start of qualification, inclusive.
+    AchievedSince(spacetimedb::Timestamp),
 }
 
 /// Takes the entries of a leaderboard and returns the changed ones.
@@ -74,6 +76,10 @@ impl LbStep for LbSettingsV3 {
             LbSettingsV3::MatchTeams => match_team_standings(cx, entries),
             LbSettingsV3::MergeTeams(settings) => LbMergeTeams(settings).apply(cx, entries),
             LbSettingsV3::Script(settings) => settings.apply(cx, entries),
+            LbSettingsV3::AchievedSince(start) => Ok(entries
+                .into_iter()
+                .filter(|e| e.timestamp.is_some_and(|t| t >= *start))
+                .collect()),
         }
     }
 
@@ -101,6 +107,7 @@ impl LbStep for LbSettingsV3 {
             }),
             LbSettingsV3::MergeTeams(settings) => LbMergeTeams(settings).check(origin, input),
             LbSettingsV3::Script(settings) => settings.check(origin, input),
+            LbSettingsV3::AchievedSince(_) => Ok(input),
         }
     }
 }
@@ -212,7 +219,8 @@ pub struct LbEntry {
     /// Having this as 0 user_id cannot be 0.
     pub team_id: u32,
     // Required
-    pub position: u16,
+    pub position: u32,
+    pub timestamp: Option<spacetimedb::Timestamp>,
     // Default: 0
     pub round: u16,
     // Default: 0, which is an unknown map or several ones.
@@ -234,7 +242,8 @@ impl LbEntry {
         let (node_variant, node_id) = origin.split();
         LbEntry {
             user_id,
-            position,
+            position: position.into(),
+            timestamp: None,
             kind,
             round: 0,
             map_id: 0,
@@ -371,7 +380,7 @@ mod tests {
         .unwrap();
 
         // Team 1 has 100 + 200 and 100 + 400, team 2 has 150 + 150 and 200 + 250.
-        let rows: Vec<(u32, u32, u16, i32)> = standings
+        let rows: Vec<(u32, u32, u32, i32)> = standings
             .iter()
             .map(|e| (e.user_id, e.team_id, e.position, e.time))
             .collect();

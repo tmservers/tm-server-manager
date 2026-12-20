@@ -135,6 +135,7 @@ impl LbMergeSettingsV2 {
                 .set_time(0)
                 .set_map(map_id.unwrap_or(0));
             init.team_id = team_id.unwrap_or(0);
+            init.timestamp = entries.iter().filter_map(|e| e.timestamp).max();
             self.merge(init, &entries)
         });
         let merged = merged.sorted_by_key(|e| self.param.key(e));
@@ -164,7 +165,7 @@ impl LbMergeSettingsV2 {
             }
             LbParams::Position => {
                 let sum = entries.iter().map(|e| e.position as i64).sum();
-                merged.position = self.combine(sum, entries.len()).min(u16::MAX as i64) as u16;
+                merged.position = self.combine(sum, entries.len()).min(u32::MAX as i64) as u32;
             }
         }
         merged

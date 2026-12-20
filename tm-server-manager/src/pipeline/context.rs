@@ -9,7 +9,8 @@ use spacetimedb::{CtxDbRead, LocalReadOnly};
 use tm_server_types::config::{ModeSettingsV2, TmMode};
 
 use crate::{
-    competition::node::NodeHandle,
+    competition::{connection::ConnectionRead, node::NodeHandle},
+    monitoring::MonitoringRead,
     pipeline::steps::script,
     raw_server::config::RawServerContigRead,
     tm_match::{MatchRead, state::MatchStateRead},
@@ -49,6 +50,28 @@ impl LbContext {
             origin,
             ..self.clone()
         }
+    }
+
+    /// Include empty maps. Scope this to the current source or direct data inputs,
+    /// independent of the order in which the graph is evaluated.
+    pub(crate) fn monitored_map_ids(&self) -> Vec<u32> {
+        let mut maps = Vec::new();
+        let mut collect = |id| maps.extend(self.monitoring_targets(id).map(|t| t.map_id));
+        if let NodeHandle::MonitoringV1(id) = self.origin {
+            collect(id);
+        } else {
+            for input in self
+                .connection_origins_of(self.origin)
+                .filter(|c| c.passes_data())
+            {
+                if let NodeHandle::MonitoringV1(id) = input.origin() {
+                    collect(id);
+                }
+            }
+        }
+        maps.sort_unstable();
+        maps.dedup();
+        maps
     }
 
     pub(crate) fn script_engine(&self) -> &Engine {

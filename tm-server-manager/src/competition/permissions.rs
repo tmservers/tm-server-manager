@@ -81,6 +81,12 @@ impl CompetitionPermissionsV1 {
     /// Writing values the manialinks of the matches show.
     pub const MATCH_UI_WRITE: CompetitionPermissionsV1 = CompetitionPermissionsV1(1 << 49);
 
+    pub const NADEO_ACCOUNT_MANAGE: Self = Self(1 << 50);
+    pub const MONITORING_CREATE: Self = Self(1 << 51);
+    pub const MONITORING_CONFIGURE: Self = Self(1 << 52);
+    pub const MONITORING_RUN: Self = Self(1 << 53);
+    pub const LEADERBOARD_FINISH: Self = Self(1 << 54);
+
     pub(crate) fn has(self, perm: Self) -> bool {
         self.bypass() || (perm & !self) == CompetitionPermissionsV1::NONE
     }

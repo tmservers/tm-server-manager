@@ -112,7 +112,7 @@ mod tests {
         ]
     }
 
-    fn ranked(steps: &[LbSettingsV3], entries: Vec<LbEntry>) -> Vec<(u32, u16)> {
+    fn ranked(steps: &[LbSettingsV3], entries: Vec<LbEntry>) -> Vec<(u32, u32)> {
         let test = test_context(&[]);
         let ranked = evaluate_steps(
             &LbContext::new(&test.anonymous_view_context(), LEADERBOARD),
@@ -182,7 +182,7 @@ mod tests {
         let renumbered = LbRenumberSettings { scope: Vec::new() }
             .evaluate(vec![standing_in(FIRST, 5, 5), standing_in(FIRST, 2, 2)]);
 
-        let places: Vec<(u32, u16)> = renumbered.iter().map(|e| (e.user_id, e.position)).collect();
+        let places: Vec<(u32, u32)> = renumbered.iter().map(|e| (e.user_id, e.position)).collect();
         assert_eq!(places, vec![(2, 1), (5, 2)]);
     }
 }

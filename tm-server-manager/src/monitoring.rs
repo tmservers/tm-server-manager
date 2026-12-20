@@ -1,0 +1,388 @@
+use crate::{
+    authorization::Authorization,
+    competition::{
+        CompetitionPermissionsV1 as Perm, CompetitionRead,
+        node::{NodeHandle, NodeWrite, Vec2},
+    },
+    maps::{TabTmMap, TmMapRead, TmMapWrite},
+    nadeo::NadeoAccountRead,
+    pipeline::{LbEntry, LbEntryKind, context::LbContext},
+    record::MapRecordRead,
+    user::UserWrite,
+};
+use spacetimedb::{
+    AnonymousViewContext, CtxDbRead, CtxDbWrite, ProcedureContext, ReducerContext, SpacetimeType,
+    Table, Uuid, procedure, reducer, table, view,
+};
+pub(crate) mod scan;
+use scan::{MapScanUpdate, MapScanWrite};
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, Copy, PartialEq, Eq, SpacetimeType)]
+pub(crate) enum MonitoringStatus {
+    Configuring,
+    Configured,
+    Running,
+    Paused,
+}
+use MonitoringStatus::*;
+
+#[table(accessor=tab_monitoring,vis_private)]
+pub(crate) struct MonitoringV1 {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u32,
+    #[index(hash)]
+    pub parent_id: u32,
+    name: String,
+    pub is_template: bool,
+    status: MonitoringStatus,
+}
+
+#[table(accessor=tab_monitoring_target,vis_private)]
+pub(crate) struct MonitoringTargetV1 {
+    #[primary_key]
+    #[auto_inc]
+    id: u32,
+    #[index(hash)]
+    monitoring_id: u32,
+    #[index(hash)]
+    pub map_id: u32,
+    /// Zero requests the entire world leaderboard.
+    pub limit: u32,
+    interval_seconds: u32,
+}
+
+pub(crate) trait MonitoringRead {
+    fn monitoring_find(&self, id: u32) -> Result<MonitoringV1, String>;
+    fn monitorings_with_competition(&self, id: u32) -> impl Iterator<Item = MonitoringV1>;
+    fn monitoring_targets(&self, id: u32) -> impl Iterator<Item = MonitoringTargetV1>;
+}
+impl<Db: CtxDbRead> MonitoringRead for Db {
+    fn monitoring_find(&self, id: u32) -> Result<MonitoringV1, String> {
+        self.db_read_only()
+            .tab_monitoring()
+            .id()
+            .find(id)
+            .ok_or("Unknown monitoring node".into())
+    }
+    fn monitorings_with_competition(&self, id: u32) -> impl Iterator<Item = MonitoringV1> {
+        self.db_read_only().tab_monitoring().parent_id().filter(id)
+    }
+    fn monitoring_targets(&self, id: u32) -> impl Iterator<Item = MonitoringTargetV1> {
+        self.db_read_only()
+            .tab_monitoring_target()
+            .monitoring_id()
+            .filter(id)
+    }
+}
+pub(crate) trait MonitoringWrite: MonitoringRead {
+    fn monitoring_name_edit(&self, id: u32, name: String) -> Result<(), String>;
+    fn monitoring_delete(&self, id: u32);
+    fn monitoring_instantiate(
+        &self,
+        old: MonitoringV1,
+        parent_id: u32,
+        position: Vec2,
+    ) -> Result<u32, String>;
+}
+impl<Db: CtxDbWrite> MonitoringWrite for Db {
+    fn monitoring_name_edit(&self, id: u32, name: String) -> Result<(), String> {
+        let mut m = self.monitoring_find(id)?;
+        m.name = name;
+        self.db().tab_monitoring().id().update(m);
+        Ok(())
+    }
+    fn monitoring_delete(&self, id: u32) {
+        let maps: Vec<_> = self.monitoring_targets(id).map(|t| t.map_id).collect();
+        self.db().tab_monitoring_target().monitoring_id().delete(id);
+        self.db().tab_monitoring().id().delete(id);
+        for map in maps {
+            self.map_scan_replan(map);
+        }
+    }
+    fn monitoring_instantiate(
+        &self,
+        old: MonitoringV1,
+        parent_id: u32,
+        position: Vec2,
+    ) -> Result<u32, String> {
+        let old_id = old.id;
+        let m = self.db().tab_monitoring().insert(MonitoringV1 {
+            id: 0,
+            parent_id,
+            is_template: false,
+            status: if old.status == Configuring {
+                Configuring
+            } else {
+                Configured
+            },
+            ..old
+        });
+        for t in self.monitoring_targets(old_id) {
+            self.db()
+                .tab_monitoring_target()
+                .insert(MonitoringTargetV1 {
+                    id: 0,
+                    monitoring_id: m.id,
+                    ..t
+                });
+        }
+        self.node_create(NodeHandle::MonitoringV1(m.id), position)?;
+        Ok(m.id)
+    }
+}
+trait MonitoringAccess {
+    fn monitoring_authorized(&self, id: u32, permission: Perm) -> Result<MonitoringV1, String>;
+    fn monitoring_editing(&self, id: u32) -> Result<MonitoringV1, String>;
+    fn monitoring_editable_target(&self, id: u32) -> Result<MonitoringTargetV1, String>;
+}
+impl<Db: CtxDbRead + spacetimedb::CtxWithSender> MonitoringAccess for Db {
+    fn monitoring_authorized(&self, id: u32, permission: Perm) -> Result<MonitoringV1, String> {
+        let m = self.monitoring_find(id)?;
+        self.auth_builder(m.parent_id)
+            .permission(permission)
+            .authorize()?;
+        Ok(m)
+    }
+    fn monitoring_editing(&self, id: u32) -> Result<MonitoringV1, String> {
+        let m = self.monitoring_authorized(id, Perm::MONITORING_CONFIGURE)?;
+        if m.status != Configuring {
+            return Err("Unconfigure monitoring before editing targets".into());
+        }
+        Ok(m)
+    }
+    fn monitoring_editable_target(&self, id: u32) -> Result<MonitoringTargetV1, String> {
+        let t = self
+            .db_read_only()
+            .tab_monitoring_target()
+            .id()
+            .find(id)
+            .ok_or("Unknown target")?;
+        self.monitoring_editing(t.monitoring_id)?;
+        Ok(t)
+    }
+}
+pub(crate) trait MonitoringOutput {
+    fn monitoring_output(&self, id: u32) -> Vec<LbEntry>;
+}
+impl MonitoringOutput for LbContext {
+    fn monitoring_output(&self, id: u32) -> Vec<LbEntry> {
+        if !self
+            .monitoring_find(id)
+            .is_ok_and(|m| m.status != Configuring)
+        {
+            return vec![];
+        }
+        let mut maps: Vec<_> = self.monitoring_targets(id).map(|t| t.map_id).collect();
+        maps.sort_unstable();
+        let mut entries = Vec::new();
+        for map in maps {
+            for (i, r) in self.map_standings(map, None).into_iter().enumerate() {
+                let mut entry = LbEntry::new(
+                    r.user_id,
+                    LbEntryKind::Standing,
+                    0,
+                    NodeHandle::MonitoringV1(id),
+                )
+                .set_map(map)
+                .set_time(r.time as i32);
+                entry.position = (i + 1) as u32;
+                entry.timestamp = Some(r.timestamp);
+                entries.push(entry);
+            }
+        }
+        entries
+    }
+}
+
+#[view(accessor=competition_monitorings,public)]
+fn competition_monitorings(ctx: &AnonymousViewContext, competition_id: u32) -> Vec<MonitoringV1> {
+    ctx.monitorings_with_competition(competition_id).collect()
+}
+#[view(accessor=monitoring_targets,public)]
+fn monitoring_targets(ctx: &AnonymousViewContext, monitoring_id: u32) -> Vec<MonitoringTargetV1> {
+    ctx.monitoring_targets(monitoring_id).collect()
+}
+
+#[reducer]
+pub(crate) fn monitoring_create(
+    ctx: &ReducerContext,
+    name: String,
+    parent_id: u32,
+    position: Vec2,
+    as_template: bool,
+) -> Result<(), String> {
+    ctx.auth_builder(parent_id)
+        .permission(Perm::MONITORING_CREATE)
+        .authorize()?;
+    ctx.competition_find(parent_id)?;
+    let m = ctx.db.tab_monitoring().insert(MonitoringV1 {
+        id: 0,
+        parent_id,
+        name,
+        is_template: as_template,
+        status: Configuring,
+    });
+    ctx.node_create(NodeHandle::MonitoringV1(m.id), position)
+}
+
+fn check_interval(seconds: u32) -> Result<(), String> {
+    if seconds < 30 {
+        return Err("Minimum scan interval is 30 seconds".into());
+    }
+    Ok(())
+}
+
+#[procedure]
+pub(crate) fn monitoring_target_add(
+    ctx: &mut ProcedureContext,
+    monitoring_id: u32,
+    map_uid: String,
+    limit: u32,
+    interval_seconds: u32,
+) -> Result<(), String> {
+    check_interval(interval_seconds)?;
+    if map_uid.is_empty()
+        || map_uid.len() > 64
+        || !map_uid
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err("Invalid map UID".into());
+    }
+    let mut account = ctx.try_with_tx(|tx| {
+        let m = tx.monitoring_editing(monitoring_id)?;
+        tx.nadeo_credentials(m.parent_id)
+            .ok_or_else(|| "Configure a Nadeo account first".to_string())
+    })?;
+    let map = account.metadata(ctx, &map_uid).map_err(|e| e.to_string())?;
+    let page = account.page(ctx, &map_uid, 0).map_err(|e| e.to_string())?;
+    ctx.try_with_tx(|tx| {
+        tx.monitoring_editing(monitoring_id)?;
+        if !tx.nadeo_credentials_current(&account) {
+            return Err("Account changed during validation".into());
+        }
+        let map_id = match tx.tm_map_find_uid(&map_uid) {
+            Some(map) => map.id,
+            None => {
+                let author = tx.user_id_or_insert(
+                    Uuid::parse_str(&map.author).map_err(|_| "Invalid map author")?,
+                )?;
+                tx.tm_map_insert(TabTmMap::new(
+                    map.name.clone(),
+                    map_uid.clone(),
+                    author,
+                    map.author_score,
+                    map.gold_score,
+                    map.silver_score,
+                    map.bronze_score,
+                ))?
+                .id
+            }
+        };
+        if tx
+            .monitoring_targets(monitoring_id)
+            .any(|t| t.map_id == map_id)
+        {
+            return Err("Map already monitored".into());
+        }
+        tx.db.tab_monitoring_target().insert(MonitoringTargetV1 {
+            id: 0,
+            monitoring_id,
+            map_id,
+            limit,
+            interval_seconds,
+        });
+        tx.map_scan_ingest(map_id, &page)
+    })
+}
+
+#[reducer]
+fn monitoring_target_update(
+    ctx: &ReducerContext,
+    id: u32,
+    limit: u32,
+    interval_seconds: u32,
+) -> Result<(), String> {
+    check_interval(interval_seconds)?;
+    let old = ctx.monitoring_editable_target(id)?;
+    ctx.db
+        .tab_monitoring_target()
+        .id()
+        .update(MonitoringTargetV1 {
+            limit,
+            interval_seconds,
+            ..old
+        });
+    Ok(())
+}
+#[reducer]
+fn monitoring_target_remove(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+    ctx.monitoring_editable_target(id)?;
+    ctx.db.tab_monitoring_target().id().delete(id);
+    Ok(())
+}
+#[reducer]
+pub(crate) fn monitoring_configured(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+    let mut m = ctx.monitoring_editing(id)?;
+    if ctx.monitoring_targets(id).next().is_none() {
+        return Err("Add a map first".into());
+    }
+    m.status = Configured;
+    ctx.db.tab_monitoring().id().update(m);
+    Ok(())
+}
+#[reducer]
+fn monitoring_unconfigure(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+    let mut m = ctx.monitoring_authorized(id, Perm::MONITORING_CONFIGURE)?;
+    if m.status == Running {
+        return Err("Pause monitoring before editing".into());
+    }
+    m.status = Configuring;
+    ctx.db.tab_monitoring().id().update(m);
+    Ok(())
+}
+#[reducer]
+pub(crate) fn monitoring_start(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+    let mut m = ctx.monitoring_authorized(id, Perm::MONITORING_RUN)?;
+    if m.is_template
+        || ctx.competition_find(m.parent_id)?.is_template()
+        || !matches!(m.status, Configured | Paused)
+    {
+        return Err("Cannot start this monitor".into());
+    }
+    if ctx.nadeo_credentials(m.parent_id).is_none() {
+        return Err("Configure a Nadeo account first".into());
+    }
+    m.status = Running;
+    ctx.db.tab_monitoring().id().update(m);
+    for t in ctx.monitoring_targets(id) {
+        ctx.map_scan_replan(t.map_id);
+    }
+    Ok(())
+}
+#[reducer]
+fn monitoring_pause(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+    let mut m = ctx.monitoring_authorized(id, Perm::MONITORING_RUN)?;
+    if m.status != Running {
+        return Err("Monitoring is not running".into());
+    }
+    m.status = Paused;
+    ctx.db.tab_monitoring().id().update(m);
+    for t in ctx.monitoring_targets(id) {
+        ctx.map_scan_replan(t.map_id);
+    }
+    Ok(())
+}
+#[reducer]
+fn monitoring_scan_now(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+    if ctx.monitoring_authorized(id, Perm::MONITORING_RUN)?.status != Running {
+        return Err("Monitoring is not running".into());
+    }
+    for t in ctx.monitoring_targets(id) {
+        ctx.map_scan_request(t.map_id, t.limit);
+    }
+    Ok(())
+}

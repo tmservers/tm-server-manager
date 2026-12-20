@@ -152,7 +152,7 @@ fn migrate(test: &spacetimedb::test_utils::TestContext) {
 }
 
 /// (user, place, score, time) in the order the leaderboard outputs them.
-fn output(test: &spacetimedb::test_utils::TestContext, id: u32) -> Vec<(u32, u16, i32, i32)> {
+fn output(test: &spacetimedb::test_utils::TestContext, id: u32) -> Vec<(u32, u32, i32, i32)> {
     test.anonymous_view_context()
         .node_resolve_output_data(NodeHandle::LeaderboardV1(id))
         .unwrap()

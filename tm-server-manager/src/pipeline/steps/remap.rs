@@ -64,7 +64,7 @@ impl LbRemapSettings {
             match self.target {
                 LbParams::Score => entry.score = new_val,
                 LbParams::Time => entry.time = new_val,
-                LbParams::Position => entry.position = new_val.clamp(0, u16::MAX as i32) as u16,
+                LbParams::Position => entry.position = new_val.max(0) as u32,
             }
         }
         leaderboard

@@ -510,7 +510,7 @@ fn advance(ctx: &ReducerContext, affected_connection: CompetitionConnection) {
                 Ok(())
             }
             node @ NodeHandle::ScheduleV1(_) => ctx.node_start(node),
-            NodeHandle::ServerV1(_) => unreachable!(),
+            NodeHandle::ServerV1(_) | NodeHandle::MonitoringV1(_) => unreachable!(),
             NodeHandle::RegistrationV1(_) => unreachable!(),
             NodeHandle::InputV1(n) => {
                 internal_graph_resolution_node_finished(ctx, NodeHandle::InputV1(n))
@@ -745,10 +745,11 @@ impl ConnectionCombination {
         let target = self.target;
         let kind = self.kind;
 
-        if target.is_input() {
+        if target.is_input() || matches!(target, NodeHandle::MonitoringV1(_)) {
             return Err(ConnectionError::InvalidTargetNode);
         }
-        if origin.is_output() {
+        if origin.is_output() || (matches!(origin, NodeHandle::MonitoringV1(_)) && !kind.is_data())
+        {
             return Err(ConnectionError::InvalidOriginNode);
         }
         /* if origin.is_server() || target.is_server() {

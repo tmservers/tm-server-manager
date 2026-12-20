@@ -7,11 +7,11 @@ use crate::pipeline::LbEntry;
 
 /// An entry which has a place in a leaderboard.
 pub(crate) trait LbRow: Copy {
-    fn set_position(&mut self, position: u16);
+    fn set_position(&mut self, position: u32);
 }
 
 impl LbRow for LbEntry {
-    fn set_position(&mut self, position: u16) {
+    fn set_position(&mut self, position: u32) {
         self.position = position;
     }
 }
@@ -105,7 +105,7 @@ pub(crate) trait LbRows<E>: Sized {
     where
         E: LbRow;
     /// The entries at the places, starting at 1. Places which do not exist are skipped.
-    fn places(&self, places: &[u16]) -> Self
+    fn places<P: Copy + Into<u32>>(&self, places: &[P]) -> Self
     where
         E: Copy;
 }
@@ -125,18 +125,18 @@ impl<E> LbRows<E> for Vec<E> {
         E: LbRow,
     {
         for (index, entry) in self.iter_mut().enumerate() {
-            entry.set_position((index + 1) as u16);
+            entry.set_position((index + 1) as u32);
         }
         self
     }
 
-    fn places(&self, places: &[u16]) -> Self
+    fn places<P: Copy + Into<u32>>(&self, places: &[P]) -> Self
     where
         E: Copy,
     {
         places
             .iter()
-            .filter_map(|place| self.get(place.checked_sub(1)? as usize).copied())
+            .filter_map(|place| self.get((*place).into().checked_sub(1)? as usize).copied())
             .collect()
     }
 }

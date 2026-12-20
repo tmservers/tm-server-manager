@@ -746,7 +746,7 @@ mod tests {
             ]
         );
         // Leaderboards rank by the stored standings.
-        let ranked: Vec<(String, u16, i32)> = world
+        let ranked: Vec<(String, u32, i32)> = world
             .standings(match_id)
             .iter()
             .map(|e| (world.account(e.user_id), e.position, e.score))

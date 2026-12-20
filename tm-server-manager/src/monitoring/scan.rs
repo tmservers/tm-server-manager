@@ -1,0 +1,319 @@
+//! A single periodic dispatcher bounds the global request rate. Each page is
+//! leased before HTTP so a slow request cannot race another tick for that page.
+use super::*;
+use crate::{
+    nadeo::{CompetitionNadeoCredentialsV1, Entry, Failure, NadeoAccountWrite},
+    record::{MapRecordV1, MapRecordWrite},
+};
+use spacetimedb::{ScheduleAt, Timestamp};
+use std::time::Duration;
+
+#[table(accessor=tab_scan_tick,vis_private,scheduled(map_scan_exec))]
+struct MapScanTickV1 {
+    #[primary_key]
+    id: u64,
+    scheduled_at: ScheduleAt,
+}
+
+#[derive(Clone)]
+#[table(accessor=tab_scan_page,vis_private,index(accessor=by_offset,hash(columns=[map_id,offset])))]
+pub(crate) struct MapScanPageV1 {
+    #[primary_key]
+    #[auto_inc]
+    id: u64,
+    #[index(hash)]
+    map_id: u32,
+    offset: u32,
+    interval_seconds: u32,
+    last_success: Option<Timestamp>,
+    count: u32,
+    next: Timestamp,
+    failures: u32,
+    error: Option<String>,
+    revision: u64,
+    leased_until: Timestamp,
+}
+#[view(accessor=map_scan_coverage,public)]
+fn map_scan_coverage(ctx: &AnonymousViewContext, map_id: u32) -> Vec<MapScanPageV1> {
+    ctx.db.tab_scan_page().map_id().filter(map_id).collect()
+}
+
+pub(super) fn interval(demand: &[(u32, u32)]) -> u32 {
+    demand.iter().map(|d| d.1).min().unwrap_or(0)
+}
+
+pub(crate) trait MapScanRead {
+    fn map_scan_demand(&self, map: u32, offset: u32) -> Vec<(u32, u32)>;
+}
+impl<Db: CtxDbRead> MapScanRead for Db {
+    fn map_scan_demand(&self, map: u32, offset: u32) -> Vec<(u32, u32)> {
+        self.db_read_only()
+            .tab_monitoring_target()
+            .map_id()
+            .filter(map)
+            .filter(|t| t.limit == 0 || offset < t.limit)
+            .filter_map(|t| {
+                let m = self.monitoring_find(t.monitoring_id).ok()?;
+                (m.status == Running).then_some((m.parent_id, t.interval_seconds))
+            })
+            .collect()
+    }
+}
+pub(crate) trait MapScanWrite: MapScanRead {
+    fn map_scan_enable(&self, map_id: u32, offset: u32);
+    fn map_scan_replan(&self, map: u32);
+    fn map_scan_ingest(&self, map_id: u32, entries: &[Entry]) -> Result<(), String>;
+}
+impl<Db: CtxDbWrite> MapScanWrite for Db {
+    fn map_scan_enable(&self, map_id: u32, offset: u32) {
+        let interval_seconds = interval(&self.map_scan_demand(map_id, offset));
+        if interval_seconds == 0 {
+            return;
+        }
+        let db = self.db();
+        if db
+            .tab_scan_page()
+            .by_offset()
+            .filter((map_id, offset))
+            .next()
+            .is_none()
+        {
+            db.tab_scan_page().insert(MapScanPageV1 {
+                id: 0,
+                map_id,
+                offset,
+                interval_seconds,
+                last_success: None,
+                count: 0,
+                next: Timestamp::UNIX_EPOCH,
+                failures: 0,
+                error: None,
+                revision: 0,
+                leased_until: Timestamp::UNIX_EPOCH,
+            });
+        }
+    }
+    fn map_scan_replan(&self, map: u32) {
+        let db = self.db();
+        for mut page in db.tab_scan_page().map_id().filter(map) {
+            page.interval_seconds = interval(&self.map_scan_demand(map, page.offset));
+            page.revision += 1;
+            page.leased_until = Timestamp::UNIX_EPOCH;
+            let planned = page.last_success.map_or(Timestamp::UNIX_EPOCH, |last| {
+                last + Duration::from_secs(page.interval_seconds.into())
+            });
+            // Replanning a shared map must not postpone an explicit refresh.
+            page.next = page.next.min(planned);
+            db.tab_scan_page().id().update(page);
+        }
+        self.map_scan_enable(map, 0);
+        // Expand one page at a time, never allocate based on an untrusted limit.
+        if let Some(last) = db
+            .tab_scan_page()
+            .map_id()
+            .filter(map)
+            .max_by_key(|p| p.offset)
+            && last.count == 100
+            && let Some(next) = last.offset.checked_add(100)
+        {
+            self.map_scan_enable(map, next)
+        }
+        if db.tab_scan_page().iter().any(|p| p.interval_seconds != 0) {
+            if db.tab_scan_tick().id().find(1).is_none() {
+                db.tab_scan_tick().insert(MapScanTickV1 {
+                    id: 1,
+                    scheduled_at: Duration::from_secs(1).into(),
+                });
+            }
+        } else {
+            db.tab_scan_tick().id().delete(1);
+        }
+    }
+    fn map_scan_ingest(&self, map_id: u32, entries: &[Entry]) -> Result<(), String> {
+        for r in entries {
+            let user_id = self.user_id_or_insert(r.player)?;
+            self.map_record_insert(MapRecordV1 {
+                map_id,
+                user_id,
+                timestamp: r.timestamp,
+                time: r.time,
+            });
+        }
+        Ok(())
+    }
+}
+pub(crate) trait MapScanUpdate: MapScanWrite {
+    fn map_scan_request(&self, map: u32, limit: u32);
+    fn map_scan_complete(
+        &self,
+        lease: &MapScanPageV1,
+        account: &CompetitionNadeoCredentialsV1,
+        result: &Result<Vec<Entry>, Failure>,
+    ) -> Result<(), String>;
+}
+impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp> MapScanUpdate for Db {
+    fn map_scan_request(&self, map: u32, limit: u32) {
+        for mut p in self.db().tab_scan_page().map_id().filter(map) {
+            if p.interval_seconds != 0 && (limit == 0 || p.offset < limit) {
+                p.next = self.timestamp();
+                self.db().tab_scan_page().id().update(p);
+            }
+        }
+    }
+    fn map_scan_complete(
+        &self,
+        lease: &MapScanPageV1,
+        account: &CompetitionNadeoCredentialsV1,
+        result: &Result<Vec<Entry>, Failure>,
+    ) -> Result<(), String> {
+        let Some(mut page) = self.db().tab_scan_page().id().find(lease.id) else {
+            return Ok(());
+        };
+        if page.revision != lease.revision || !self.nadeo_credentials_current(account) {
+            return Ok(());
+        }
+        let now = self.timestamp();
+        let mut status = self
+            .nadeo_account(account.competition_id)
+            .ok_or("Missing account")?;
+        page.leased_until = Timestamp::UNIX_EPOCH;
+        match result {
+            Ok(entries) => {
+                self.map_scan_ingest(page.map_id, entries)?;
+                page.count = entries.len() as u32;
+                page.last_success = Some(now);
+                page.failures = 0;
+                page.error = None;
+                status.error = None;
+                // A newer request made during
+                // HTTP must survive this response, even for long scan intervals.
+                if page.next == lease.next {
+                    page.next = now + Duration::from_secs(page.interval_seconds.into());
+                }
+                if page.count == 100
+                    && let Some(next) = page.offset.checked_add(100)
+                {
+                    self.map_scan_enable(page.map_id, next)
+                }
+            }
+            Err(err) => {
+                page.failures = page.failures.saturating_add(1);
+                page.error = Some(err.to_string());
+                let delay = match err {
+                    Failure::Auth => 3600,
+                    Failure::Rate(s) => (*s).clamp(1, 86400),
+                    _ => 1 << page.failures.min(8),
+                };
+                status.retry_at = now + Duration::from_secs(delay);
+                status.error = page.error.clone();
+                page.next = now + Duration::from_secs(delay.min(10));
+            }
+        }
+        self.nadeo_account_update(status);
+        self.db().tab_scan_page().id().update(page);
+        Ok(())
+    }
+}
+trait MapScanClaim {
+    fn map_scan_claim(&self) -> Option<(MapScanPageV1, CompetitionNadeoCredentialsV1, String)>;
+}
+impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp + spacetimedb::CtxWithRng> MapScanClaim for Db {
+    fn map_scan_claim(&self) -> Option<(MapScanPageV1, CompetitionNadeoCredentialsV1, String)> {
+        let now = self.timestamp();
+        let mut due: Vec<_> = self
+            .db()
+            .tab_scan_page()
+            .iter()
+            .filter(|p| p.interval_seconds > 0 && p.next <= now && p.leased_until <= now)
+            .collect();
+        due.sort_unstable_by_key(|p| (p.next, p.id));
+        for mut page in due {
+            let mut accounts: Vec<_> = self
+                .map_scan_demand(page.map_id, page.offset)
+                .into_iter()
+                .filter_map(|(id, _)| self.nadeo_account(id))
+                .filter(|a| a.retry_at <= now)
+                .collect();
+            accounts.sort_unstable_by_key(|a| a.competition_id);
+            accounts.dedup_by_key(|a| a.competition_id);
+            if accounts.is_empty() {
+                continue;
+            }
+            let mut account = accounts.swap_remove(self.random::<u32>() as usize % accounts.len());
+            let credentials = self.nadeo_credentials(account.competition_id)?;
+            let uid = self.tm_map_find(page.map_id)?.uid;
+            page.revision += 1;
+            page.leased_until = now + Duration::from_secs(60);
+            account.retry_at = now + Duration::from_secs(2);
+            self.nadeo_account_update(account);
+            return Some((
+                self.db().tab_scan_page().id().update(page),
+                credentials,
+                uid,
+            ));
+        }
+        None
+    }
+}
+
+#[procedure]
+fn map_scan_exec(ctx: &mut ProcedureContext, _tick: MapScanTickV1) -> Result<(), String> {
+    if ctx.sender() != ctx.database_identity() {
+        return Err("Only the scheduler may dispatch scans".into());
+    }
+    if let Some((lease, mut account, uid)) = ctx.with_tx(|tx| tx.map_scan_claim()) {
+        let result = account.page(ctx, &uid, lease.offset);
+        ctx.try_with_tx(|tx| tx.map_scan_complete(&lease, &account, &result))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_world::World;
+
+    #[test]
+    fn refresh_during_http_stays_due_after_success() {
+        let w = World::new();
+        let id = super::super::tests::setup(&w, 100, 3600);
+        let (page, account, _) = w.as_owner(|ctx| Ok(ctx.map_scan_claim().unwrap()));
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(3_000_000));
+        w.as_owner(|ctx| {
+            monitoring_scan_now(ctx, id)?;
+            ctx.map_scan_complete(&page, &account, &Ok(vec![]))?;
+            let (fresh, _, _) = ctx.map_scan_claim().expect("refresh remains due");
+            assert_eq!(fresh.id, page.id);
+            assert!(fresh.revision > page.revision);
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn full_page_expands_and_a_stale_lease_cannot_publish() {
+        let w = World::new();
+        let id = super::super::tests::setup(&w, 0, 60);
+        w.as_owner(|ctx| {
+            let (page, account, _) = ctx.map_scan_claim().unwrap();
+            let entries = (1..=100)
+                .map(|id| Entry {
+                    player: Uuid::from_u128(id),
+                    time: 1000 + id as u32,
+                    timestamp: ctx.timestamp,
+                })
+                .collect();
+            ctx.map_scan_complete(&page, &account, &Ok(entries))?;
+            let pages = ctx.db.tab_scan_page().map_id().filter(page.map_id);
+            assert_eq!(pages.count(), 2);
+            monitoring_pause(ctx, id)?;
+            ctx.map_scan_complete(&page, &account, &Err(Failure::Rate(300)))?;
+            let p = ctx.db.tab_scan_page().id().find(page.id).unwrap();
+            assert_eq!(p.interval_seconds, 0);
+            assert_eq!(p.failures, 0);
+            assert!(ctx.db.tab_scan_tick().id().find(1).is_none());
+            Ok(())
+        })
+    }
+}

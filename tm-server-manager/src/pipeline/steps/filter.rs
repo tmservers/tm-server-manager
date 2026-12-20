@@ -150,18 +150,15 @@ impl LbFilterSettingsV2 {
                             return rows;
                         };
                         let padding_position = match self.fallback {
-                            LbFilterFallback::Worst => worst_position.max(user_count as u16),
-                            LbFilterFallback::WorstV1 => user_count as u16,
+                            LbFilterFallback::Worst => worst_position.max(user_count as u32),
+                            LbFilterFallback::WorstV1 => user_count as u32,
                         };
                         let padding = || {
-                            let mut padding = LbEntry::new(
-                                worst.user_id,
-                                worst.kind,
-                                padding_position,
-                                worst.get_node(),
-                            )
-                            .set_round(worst.round)
-                            .set_map(worst.map_id);
+                            let mut padding =
+                                LbEntry::new(worst.user_id, worst.kind, 0, worst.get_node())
+                                    .set_round(worst.round)
+                                    .set_map(worst.map_id);
+                            padding.position = padding_position;
                             padding.team_id = worst.team_id;
                             padding
                         };
@@ -328,7 +325,7 @@ mod tests {
 
     fn placed(user_id: u32, number: u16, position: u16) -> LbEntry {
         let mut entry = round(user_id, number, 0, 0);
-        entry.position = position;
+        entry.position = position.into();
         entry
     }
 
@@ -352,7 +349,7 @@ mod tests {
         let filtered = best_two(Vec::new(), LbParams::Position, LbFilterFallback::Worst)
             .evaluate(vec![placed(1, 1, 5), placed(2, 1, 1), placed(2, 2, 3)]);
 
-        let rows: Vec<(u32, u16)> = filtered.iter().map(|e| (e.user_id, e.position)).collect();
+        let rows: Vec<(u32, u32)> = filtered.iter().map(|e| (e.user_id, e.position)).collect();
         assert_eq!(rows, vec![(1, 5), (1, 5), (2, 1), (2, 3)]);
     }
 
@@ -391,7 +388,7 @@ mod tests {
         ]);
 
         // Leaderboards which already filtered keep padding with no points and the number of participants as the place.
-        let rows: Vec<(u32, i32, u16)> = filtered
+        let rows: Vec<(u32, i32, u32)> = filtered
             .iter()
             .map(|e| (e.user_id, e.score, e.position))
             .collect();

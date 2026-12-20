@@ -28,12 +28,35 @@ pub(crate) enum LbSelectPlaces {
     /// The places to take, starting at 1. Every place can only be taken once.
     Custom(Vec<u16>),
     FirstOffsetN(LbSelectFirstOffsetN),
+    // Append variants to preserve the serialized form of existing pipelines.
+    FirstN32(u32),
+    Custom32(Vec<u32>),
+    FirstOffsetN32(LbSelectRangeV2),
 }
 
 #[derive(Debug, SpacetimeType, Clone, Copy)]
 pub(crate) struct LbSelectFirstOffsetN {
     pub(crate) offset: u16,
     pub(crate) take: u16,
+}
+
+#[derive(Debug, SpacetimeType, Clone, Copy)]
+pub(crate) struct LbSelectRangeV2 {
+    pub(crate) offset: u32,
+    pub(crate) take: u32,
+}
+
+fn check_unique<P: Copy + Into<u32>>(places: &[P]) -> Result<(), LbError> {
+    let mut seen = HashSet::new();
+    for place in places {
+        let place = (*place).into();
+        if !seen.insert(place) {
+            return Err(LbError::new(format!(
+                "Place {place} is selected more than once."
+            )));
+        }
+    }
+    Ok(())
 }
 
 impl LbStep for LbSelectSettings {
@@ -46,14 +69,10 @@ impl LbStep for LbSelectSettings {
 
     fn check(&self, _origin: NodeHandle, input: LbShape) -> Result<LbShape, LbError> {
         check_scope(&self.scope, &input)?;
-        if let LbSelectPlaces::Custom(places) = &self.places {
-            let mut seen = HashSet::new();
-            if let Some(place) = places.iter().find(|place| !seen.insert(**place)) {
-                // A participant would come out twice, but a leaderboard has one standing per participant.
-                return Err(LbError::new(format!(
-                    "Place {place} is selected more than once."
-                )));
-            }
+        match &self.places {
+            LbSelectPlaces::Custom(places) => check_unique(places)?,
+            LbSelectPlaces::Custom32(places) => check_unique(places)?,
+            _ => {}
         }
         check_participants(&input)?;
         check_standings(&input)?;
@@ -81,6 +100,13 @@ impl LbSelectPlaces {
         // The place of an entry is where its position puts it, a step before could have changed it.
         let leaderboard = leaderboard.sorted_by_key(|e| e.position);
         Ok(match self {
+            LbSelectPlaces::FirstN32(f) => leaderboard.into_iter().take(*f as usize).collect(),
+            LbSelectPlaces::Custom32(places) => leaderboard.places(places),
+            LbSelectPlaces::FirstOffsetN32(opt) => leaderboard
+                .into_iter()
+                .skip(opt.offset as usize)
+                .take(opt.take as usize)
+                .collect(),
             LbSelectPlaces::FirstN(f) => leaderboard.into_iter().take(*f as usize).collect(),
             LbSelectPlaces::Custom(places) => leaderboard.places(places),
             LbSelectPlaces::FirstOffsetN(opt) => leaderboard
@@ -124,6 +150,36 @@ mod tests {
             })),
             vec![20, 30]
         );
+    }
+
+    #[test]
+    fn select_after_the_last_16_bit_position() {
+        let rows = || {
+            (1..=65537u32)
+                .map(|pos| {
+                    let mut row = LbEntry::new(pos, LbEntryKind::Standing, 0, MATCH);
+                    row.position = pos;
+                    row
+                })
+                .collect()
+        };
+        assert_eq!(
+            LbSelectPlaces::FirstN32(65536)
+                .select(rows())
+                .unwrap()
+                .len(),
+            65536
+        );
+        let custom = LbSelectPlaces::Custom32(vec![65537, 0])
+            .select(rows())
+            .unwrap();
+        assert_eq!(custom[0].user_id, 65537);
+        let range = LbSelectPlaces::FirstOffsetN32(LbSelectRangeV2 {
+            offset: 65536,
+            take: 1,
+        });
+        assert_eq!(range.select(rows()).unwrap()[0].position, 65537);
+        assert!(check_unique(&[65537u32, 65537]).is_err());
     }
 
     #[test]

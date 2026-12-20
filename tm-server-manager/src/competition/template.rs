@@ -12,6 +12,7 @@ use crate::{
     },
     input::{InputRead, InputWrite},
     leaderboard::{LeadearboardRead, LeaderboardWrite},
+    monitoring::{MonitoringRead, MonitoringWrite},
     output::{OutputRead, OutputWrite},
     raw_server::config::{RawServerContigRead, RawServerContigWrite},
     registration::{RegistrationRead, RegistrationWrite},
@@ -106,7 +107,10 @@ pub(super) fn competition_template_instantiate(
     for old_config in configs {
         let old_id = old_config.id;
         old_config.config().check_instantiable().map_err(|error| {
-            format!("The config {} of the template cannot be used anymore: {error}", old_config.name())
+            format!(
+                "The config {} of the template cannot be used anymore: {error}",
+                old_config.name()
+            )
         })?;
         let new_config =
             ctx.raw_server_config_create(old_config.config(), new_comp.id, old_config.name())?;
@@ -226,6 +230,18 @@ pub(super) fn competition_template_instantiate(
         server_map.insert(old_id, new_server);
     }
 
+    let mut monitors = HashMap::new();
+    for old in ctx
+        .monitorings_with_competition(template_id)
+        .filter(|m| !m.is_template)
+    {
+        let handle = NodeHandle::MonitoringV1(old.id);
+        let pos = positions
+            .iter()
+            .find(|p| p.node == handle)
+            .map_or(Vec2::ZERO, |p| p.position);
+        monitors.insert(old.id, ctx.monitoring_instantiate(old, new_comp.id, pos)?);
+    }
     let mut leadearboard_map = HashMap::new();
     for old_leaderboard in leaderboards {
         let old_id = old_leaderboard.id;
@@ -302,6 +318,7 @@ pub(super) fn competition_template_instantiate(
             NodeHandle::RegistrationV1(i) => registration_map.get(&i).unwrap().id,
             NodeHandle::InputV1(n) => input_map.get(&n).unwrap().id,
             NodeHandle::OutputV1(n) => output_map.get(&n).unwrap().id,
+            NodeHandle::MonitoringV1(n) => monitors[&n],
             NodeHandle::LeaderboardV1(n) => leadearboard_map.get(&n).unwrap().id,
         };
 
@@ -314,6 +331,7 @@ pub(super) fn competition_template_instantiate(
             NodeHandle::RegistrationV1(i) => registration_map.get(&i).unwrap().id,
             NodeHandle::InputV1(n) => input_map.get(&n).unwrap().id,
             NodeHandle::OutputV1(n) => output_map.get(&n).unwrap().id,
+            NodeHandle::MonitoringV1(n) => monitors[&n],
             NodeHandle::LeaderboardV1(n) => leadearboard_map.get(&n).unwrap().id,
         };
 
