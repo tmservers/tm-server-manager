@@ -7,7 +7,7 @@ use crate::{
     authorization::Authorization,
     competition::{
         CompetitionPermissionsV1, CompetitionRead,
-        connection::internal_graph_resolution_node_finished,
+        connection::resolve_at,
         node::{NodeHandle, NodeWrite, Vec2},
     },
 };
@@ -66,7 +66,13 @@ pub enum ScheduleSettings {
     Relative(TimeDuration),
 }
 
-#[derive(Debug, SpacetimeType, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, SpacetimeType, PartialEq, Eq, Clone)]
+struct ScheduleActionFailureV1 {
+    cutoff: Timestamp,
+    error: String,
+}
+
+#[derive(Debug, SpacetimeType, PartialEq, Eq, Clone)]
 enum ScheduleStatus {
     Configuring,
     Configured,
@@ -75,6 +81,7 @@ enum ScheduleStatus {
     /// Deprecated, nothing leads to it anymore.
     /// It only stays because removing a variant of a type stored in a table is not possible.
     Locked,
+    Failed(ScheduleActionFailureV1),
 }
 
 impl ScheduleStatus {
@@ -84,7 +91,7 @@ impl ScheduleStatus {
             ScheduleStatus::Configured => true,
             ScheduleStatus::Waiting => true,
             ScheduleStatus::Finished => false,
-            ScheduleStatus::Locked => false,
+            ScheduleStatus::Locked | ScheduleStatus::Failed(_) => false,
         }
     }
 }
@@ -105,24 +112,28 @@ fn on_schedule_exec(ctx: &ReducerContext, arg: ScheduleExecV1) -> Result<(), Str
         return Err("Only the Databse is permitted to call this reducer.".into());
     }
 
-    let Some(mut schedule) = ctx.db.tab_schedule().id().find(arg.schedule_id) else {
+    let Some(schedule) = ctx.db.tab_schedule().id().find(arg.schedule_id) else {
         return Err("Invalid schedule".into());
     };
-
-    schedule.status = ScheduleStatus::Finished;
-
-    ctx.db.tab_schedule().id().update(schedule);
 
     let ScheduleAt::Time(cutoff) = arg.scheduled_at else {
         return Err("Expected a single cutoff".into());
     };
-    crate::competition::connection::resolve_at(
-        ctx,
-        NodeHandle::ScheduleV1(arg.schedule_id),
-        cutoff,
-    )?;
-
+    ctx.schedule_fire(schedule, cutoff);
     Ok(())
+}
+
+trait ScheduleExecution {
+    fn schedule_fire(&self, schedule: ScheduleV1, cutoff: Timestamp);
+}
+impl ScheduleExecution for ReducerContext {
+    fn schedule_fire(&self, mut schedule: ScheduleV1, cutoff: Timestamp) {
+        schedule.status = match resolve_at(self, NodeHandle::ScheduleV1(schedule.id), cutoff) {
+            Ok(()) => ScheduleStatus::Finished,
+            Err(error) => ScheduleStatus::Failed(ScheduleActionFailureV1 { cutoff, error }),
+        };
+        self.db.tab_schedule().id().update(schedule);
+    }
 }
 
 #[spacetimedb::view(accessor=competition_schedules,public)]
@@ -222,7 +233,7 @@ pub(crate) fn schedule_settings_update(
 
 #[reducer]
 pub(crate) fn schedule_manual_run(ctx: &ReducerContext, id: u32) -> Result<(), String> {
-    let Some(mut schedule) = ctx.db.tab_schedule().id().find(id) else {
+    let Some(schedule) = ctx.db.tab_schedule().id().find(id) else {
         return Err("Invalid schedule".into());
     };
 
@@ -234,21 +245,14 @@ pub(crate) fn schedule_manual_run(ctx: &ReducerContext, id: u32) -> Result<(), S
         .permission(CompetitionPermissionsV1::SCHEDULE_CREATE)
         .authorize()?;
 
-    if schedule.status != ScheduleStatus::Configured {
-        return Err("Schedule cannot be started".into());
-    }
-
-    //Maybe we should also allow to run non manual schedules?
-    if !matches!(schedule.settings, ScheduleSettings::Manual) {
-        return Err("Tried to manually run a non manual schedule.".into());
-    }
-
-    schedule.status = ScheduleStatus::Finished;
-
-    ctx.db.tab_schedule().id().update(schedule);
-
-    internal_graph_resolution_node_finished(ctx, NodeHandle::ScheduleV1(id))?;
-
+    let cutoff = match &schedule.status {
+        ScheduleStatus::Failed(failure) => failure.cutoff,
+        ScheduleStatus::Configured if matches!(schedule.settings, ScheduleSettings::Manual) => {
+            ctx.timestamp
+        }
+        _ => return Err("Schedule cannot be started".into()),
+    };
+    ctx.schedule_fire(schedule, cutoff);
     Ok(())
 }
 

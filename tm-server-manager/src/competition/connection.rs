@@ -390,7 +390,7 @@ fn connection_configure(ctx: &ReducerContext, mut connection: TabConnection) -> 
     if ctx.node_is_finished(connection.origin()) {
         connection.resolve();
         ctx.db.tab_connection().id().update(connection);
-        advance(ctx, CompetitionConnection::from(connection), ctx.timestamp);
+        advance(ctx, CompetitionConnection::from(connection));
     }
 
     Ok(())
@@ -480,45 +480,29 @@ pub(crate) fn resolve_at(
     trigger: NodeHandle,
     cutoff: spacetimedb::Timestamp,
 ) -> Result<(), String> {
-    let affected_connections = ctx
-        .db
-        .tab_connection()
-        .targets_of()
-        .filter(trigger.split())
+    let mut connections: Vec<_> = ctx
+        .connection_targets_of(trigger)
         .filter(|c| c.status == ConnectionStatus::Configured)
-        .map(|mut c| {
-            c.resolve();
-            ctx.db.tab_connection().id().update(c);
-            CompetitionConnection::from(c)
-        });
-
-    for affected_connection in affected_connections {
-        advance(ctx, affected_connection, cutoff);
+        .collect();
+    // A failed deadline must not release waiters. Successful actions stay resolved
+    // so a retry only runs the remaining actions, with the original cutoff.
+    connections.sort_by_key(|c| (!c.is_action(), c.id));
+    for mut connection in connections {
+        if connection.is_action() {
+            try_exec_action(connection.id, connection.target(), ctx, cutoff)
+                .map_err(|error| format!("Connection {}: {error}", connection.id))?;
+        }
+        connection.resolve();
+        ctx.db.tab_connection().id().update(connection);
+        if !connection.is_action() {
+            advance(ctx, CompetitionConnection::from(connection));
+        }
     }
-
     Ok(())
 }
 
 /// Lets the target of a resolved connection advance once it does not wait for anything else anymore.
-fn advance(
-    ctx: &ReducerContext,
-    affected_connection: CompetitionConnection,
-    cutoff: spacetimedb::Timestamp,
-) {
-    // If that connection is a action connection it cannot be the last missing connection
-    // because it is not counted in the first place so we can safely skip it.
-    if affected_connection.is_action() {
-        try_exec_action(
-            affected_connection.id,
-            affected_connection.target,
-            ctx,
-            cutoff,
-        );
-
-        // Action connections dont influence anything else.
-        return;
-    }
-
+fn advance(ctx: &ReducerContext, affected_connection: CompetitionConnection) {
     let pending_connections = ctx
         .db
         .tab_connection()

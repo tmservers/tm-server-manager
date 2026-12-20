@@ -117,7 +117,10 @@ fn bronze_fallback_includes_empty_maps_and_players_without_records() {
     fast.time = 50000;
     entries.push(fast);
     let rows = evaluate_steps(&cx, &[script(source.into())], entries.clone()).unwrap();
-    assert_eq!((rows[0].user_id, rows[0].time), (player + 2, baseline - 3000));
+    assert_eq!(
+        (rows[0].user_id, rows[0].time),
+        (player + 2, baseline - 3000)
+    );
     entries.remove(1);
     let rows = evaluate_steps(
         &cx,
@@ -214,7 +217,69 @@ fn finishing_freezes_the_cutoff_and_releases_only_this_monitors_demand() {
 }
 
 #[test]
+fn configuring_input_blocks_publication() {
+    use crate::leaderboard::completion::{leaderboard_finish, tests::manual_board};
+    let w = World::new();
+    let id = setup(&w, 100, 60);
+    let board = manual_board(&w);
+    w.feed(board, NodeHandle::MonitoringV1(id), vec![]);
+    w.as_owner(|ctx| {
+        monitoring_pause(ctx, id)?;
+        monitoring_unconfigure(ctx, id)?;
+        assert!(
+            leaderboard_finish(ctx, board.id())
+                .unwrap_err()
+                .contains("Configure monitoring")
+        );
+        assert!(!ctx.node_is_finished(board));
+        Ok(())
+    });
+}
+
+#[test]
+fn monitor_freezing_during_publication_keeps_the_earlier_board_cutoff() {
+    use crate::{
+        leaderboard::completion::{LeaderboardFinalization, tests::manual_board},
+        record::{MapRecordV1, MapRecordWrite},
+    };
+    let w = World::new();
+    let id = setup(&w, 100, 60);
+    let node = NodeHandle::MonitoringV1(id);
+    let board = manual_board(&w);
+    w.feed(board, node, vec![]);
+    w.as_owner(|ctx| {
+        let first = ctx.node_resolve_output_data(node)?[0];
+        let cutoff = first.timestamp.unwrap();
+        let later = cutoff + std::time::Duration::from_secs(10);
+        ctx.leaderboard_begin_finalization(board.id(), cutoff)?;
+        assert!(!ctx.node_is_finished(board));
+        ctx.map_record_insert(MapRecordV1 {
+            map_id: first.map_id,
+            user_id: first.user_id,
+            time: 50000,
+            timestamp: later,
+        });
+        ctx.monitoring_begin_finalization(id, later)?;
+        Ok(())
+    });
+    scan::complete_test_page(&w);
+    let cx = w.test.anonymous_view_context();
+    assert!(cx.node_is_finished(board));
+    assert_eq!(cx.node_resolve_output_data(board).unwrap()[0].time, 53145);
+    assert_eq!(cx.node_resolve_output_data(node).unwrap()[0].time, 50000);
+}
+
+#[test]
 fn schedule_finishes_paused_monitor_after_fresh_scan() {
+    scheduled_finish(false);
+}
+
+#[test]
+fn failed_schedule_retries_at_original_cutoff_without_starting_the_monitor() {
+    scheduled_finish(true);
+}
+
+fn scheduled_finish(retry: bool) {
     use crate::{
         competition::connection::{self, ConnectionKind, ConnectionRead},
         schedule::{self, ScheduleRead},
@@ -235,11 +300,41 @@ fn schedule_finishes_paused_monitor_after_fresh_scan() {
     });
     let mut procedure = w.test.procedure_context(World::owner_auth());
     connection::connection_create(&mut procedure, source, node, ConnectionKind::Action).unwrap();
-    w.as_owner(|ctx| {
+    let cutoff = w.as_owner(|ctx| {
         let connection = ctx.connection_origins_of(node).next().unwrap().id;
         connection::connection_configured(ctx, connection)?;
+        if retry {
+            monitoring_unconfigure(ctx, id)?;
+        }
         schedule::schedule_manual_run(ctx, source.id())?;
-        assert!(matches!(ctx.monitoring_find(id)?.status, Finalizing(_)));
+        assert_eq!(ctx.node_is_finished(source), !retry);
+        assert_eq!(
+            ctx.connection_origins_of(node)
+                .next()
+                .unwrap()
+                .is_resolved(),
+            !retry
+        );
+        Ok(ctx.timestamp)
+    });
+    if retry {
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(5_000_000));
+    }
+    w.as_owner(|ctx| {
+        if retry {
+            monitoring_configured(ctx, id)?;
+            schedule::schedule_manual_run(ctx, source.id())?;
+        }
+        assert!(ctx.node_is_finished(source));
+        assert!(
+            ctx.connection_origins_of(node)
+                .next()
+                .unwrap()
+                .is_resolved()
+        );
+        assert!(matches!(ctx.monitoring_find(id)?.status, Finalizing(at) if at == cutoff));
         Ok(())
     });
     scan::complete_test_page(&w);

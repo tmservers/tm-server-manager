@@ -386,6 +386,30 @@ mod tests {
     }
 
     #[test]
+    fn finishing_during_http_waits_for_an_immediate_second_request() {
+        use crate::competition::node::NodeRead;
+        let w = World::new();
+        let id = super::super::tests::setup(&w, 100, 3600);
+        let (page, account, _) = w.as_owner(|ctx| Ok(ctx.map_scan_claim().unwrap()));
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(3_000_000));
+        w.as_owner(|ctx| {
+            monitoring_finish(ctx, id)?;
+            ctx.map_scan_complete(&page, &account, &Ok(vec![]))?;
+            ctx.monitoring_check_pending()?;
+            assert!(!ctx.node_is_finished(NodeHandle::MonitoringV1(id)));
+            Ok(())
+        });
+        complete_test_page(&w);
+        assert!(
+            w.test
+                .anonymous_view_context()
+                .node_is_finished(NodeHandle::MonitoringV1(id))
+        );
+    }
+
+    #[test]
     fn full_page_expands_and_a_stale_lease_cannot_publish() {
         let w = World::new();
         let id = super::super::tests::setup(&w, 0, 60);

@@ -43,6 +43,9 @@ pub(crate) struct MonitoringV1 {
 }
 
 impl MonitoringV1 {
+    pub(crate) fn is_configuring(&self) -> bool {
+        self.status == Configuring
+    }
     pub(crate) fn is_finished(&self) -> bool {
         matches!(self.status, Finished(_))
     }
@@ -193,8 +196,15 @@ pub(crate) trait MonitoringOutput {
 }
 impl MonitoringOutput for LbContext {
     fn monitoring_output(&self, id: u32) -> Vec<LbEntry> {
+        self.monitors.borrow_mut().insert(id);
         let cutoff = match self.monitoring_find(id).map(|m| m.status) {
             Err(_) | Ok(Configuring) => return vec![],
+            // An earlier pending deadline must not inherit PBs driven after it.
+            Ok(Finished(at))
+                if self.pending_monitors.contains(&id) && self.cutoff.is_some_and(|t| t < at) =>
+            {
+                self.cutoff
+            }
             Ok(Finished(_)) => {
                 return self
                     .db_read_only()
@@ -207,7 +217,6 @@ impl MonitoringOutput for LbContext {
             Ok(Finalizing(at)) => Some(self.cutoff.map_or(at, |t| t.min(at))),
             _ => self.cutoff,
         };
-        self.monitors.borrow_mut().insert(id);
         let mut maps: Vec<_> = self.monitoring_targets(id).map(|t| t.map_id).collect();
         maps.sort_unstable();
         let mut entries = Vec::new();
@@ -431,10 +440,13 @@ pub(crate) trait MonitoringFinalization {
 impl MonitoringFinalization for ReducerContext {
     fn monitoring_begin_finalization(&self, id: u32, cutoff: Timestamp) -> Result<(), String> {
         let mut m = self.monitoring_find(id)?;
-        if !matches!(m.status, Running | Paused) {
-            return Err("Start monitoring before finishing it, and finish only once".into());
+        if m.is_template
+            || self.competition_find(m.parent_id)?.is_template()
+            || !matches!(m.status, Configured | Running | Paused)
+        {
+            return Err("Finish requires a configured, running or paused live monitor".into());
         }
-        let paused = m.status == Paused;
+        let needs_scan = m.status != Running;
         m.status = Finalizing(cutoff);
         self.db.tab_monitoring().id().update(m);
         self.db
@@ -444,7 +456,7 @@ impl MonitoringFinalization for ReducerContext {
                 requested: self.timestamp,
             });
         for t in self.monitoring_targets(id) {
-            if paused {
+            if needs_scan {
                 self.map_scan_replan(t.map_id);
             }
             self.map_scan_request(t.map_id, t.limit);
@@ -469,7 +481,11 @@ impl MonitoringFinalization for ReducerContext {
         for t in self.monitoring_targets(id) {
             self.map_scan_replan(t.map_id);
         }
-        crate::competition::connection::internal_graph_resolution_node_finished(self, node)
+        crate::competition::connection::internal_graph_resolution_node_finished(self, node)?;
+        // This may have stopped the last dispatcher, so wake waiting boards here too.
+        use crate::leaderboard::completion::LeaderboardFinalization;
+        self.leaderboard_monitor_finished(id);
+        Ok(())
     }
 
     fn monitoring_check_pending(&self) -> Result<(), String> {
