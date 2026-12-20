@@ -10,7 +10,7 @@ use spacetimedb::{
     http::{Body, Response},
 };
 
-pub(super) fn setup(world: &World, limit: u32, interval: u32) -> u32 {
+pub(crate) fn setup(world: &World, limit: u32, interval: u32) -> u32 {
     let respond = |_: &spacetimedb::test_utils::TestContext, req: spacetimedb::http::Request| {
         let url = req.uri().to_string();
         let body = if url.contains("authentication/token/basic") {
@@ -117,7 +117,10 @@ fn bronze_fallback_includes_empty_maps_and_players_without_records() {
     fast.time = 50000;
     entries.push(fast);
     let rows = evaluate_steps(&cx, &[script(source.into())], entries.clone()).unwrap();
-    assert_eq!((rows[0].user_id, rows[0].time), (player + 2, baseline - 3000));
+    assert_eq!(
+        (rows[0].user_id, rows[0].time),
+        (player + 2, baseline - 3000)
+    );
     entries.remove(1);
     let rows = evaluate_steps(
         &cx,
@@ -166,4 +169,174 @@ fn shared_scans_and_pipeline_keep_achievement_time() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn finishing_freezes_the_cutoff_and_releases_only_this_monitors_demand() {
+    use crate::record::{MapRecordV1, MapRecordWrite};
+    let world = World::new();
+    let id = setup(&world, 0, 30);
+    let other = NodeHandle::MonitoringV1(setup(&world, 100, 90));
+    let node = NodeHandle::MonitoringV1(id);
+    let board = world.finished_leaderboard("Qualification");
+    world.feed(board, node, vec![]);
+    world.as_owner(|ctx| {
+        let first = ctx.node_resolve_output_data(node)?[0];
+        let cutoff = first.timestamp.unwrap();
+        let delta = std::time::Duration::from_secs(1);
+        let add = |time, timestamp| {
+            ctx.map_record_insert(MapRecordV1 {
+                map_id: first.map_id,
+                user_id: first.user_id,
+                time,
+                timestamp,
+            })
+        };
+        add(51000, cutoff + delta);
+        ctx.monitoring_begin_finalization(id, cutoff)?;
+        ctx.monitoring_check_pending()?;
+        assert!(!ctx.node_is_finished(node));
+        assert!(!ctx.node_is_finished(board));
+        assert!(monitoring_unconfigure(ctx, id).is_err());
+        assert_eq!(ctx.node_resolve_output_data(node)?[0].time, 53145);
+        monitoring_accept_available(ctx, id)?;
+        assert!(ctx.node_is_finished(node));
+        assert!(ctx.node_is_finished(board));
+        assert!(monitoring_start(ctx, id).is_err());
+        assert!(monitoring_unconfigure(ctx, id).is_err());
+        assert!(monitoring_finish(ctx, id).is_err());
+        assert!(monitoring_accept_available(ctx, id).is_err());
+        add(52000, cutoff - delta);
+        assert_eq!(ctx.node_resolve_output_data(node)?[0].time, 53145);
+        assert_eq!(ctx.node_resolve_output_data(board)?[0].time, 53145);
+        assert_eq!(ctx.node_resolve_output_data(other)?[0].time, 51000);
+        assert_eq!(scan::interval(&ctx.map_scan_demand(first.map_id, 0)), 90);
+        assert!(ctx.map_scan_demand(first.map_id, 100).is_empty());
+        Ok(())
+    });
+}
+
+#[test]
+fn configuring_input_blocks_publication() {
+    use crate::leaderboard::completion::{leaderboard_finish, tests::manual_board};
+    let w = World::new();
+    let id = setup(&w, 100, 60);
+    let board = manual_board(&w);
+    w.feed(board, NodeHandle::MonitoringV1(id), vec![]);
+    w.as_owner(|ctx| {
+        monitoring_pause(ctx, id)?;
+        monitoring_unconfigure(ctx, id)?;
+        assert!(
+            leaderboard_finish(ctx, board.id())
+                .unwrap_err()
+                .contains("Configure monitoring")
+        );
+        assert!(!ctx.node_is_finished(board));
+        Ok(())
+    });
+}
+
+#[test]
+fn monitor_freezing_during_publication_keeps_the_earlier_board_cutoff() {
+    use crate::{
+        leaderboard::completion::{LeaderboardFinalization, tests::manual_board},
+        record::{MapRecordV1, MapRecordWrite},
+    };
+    let w = World::new();
+    let id = setup(&w, 100, 60);
+    let node = NodeHandle::MonitoringV1(id);
+    let board = manual_board(&w);
+    w.feed(board, node, vec![]);
+    w.as_owner(|ctx| {
+        let first = ctx.node_resolve_output_data(node)?[0];
+        let cutoff = first.timestamp.unwrap();
+        let later = cutoff + std::time::Duration::from_secs(10);
+        ctx.leaderboard_begin_finalization(board.id(), cutoff)?;
+        assert!(!ctx.node_is_finished(board));
+        ctx.map_record_insert(MapRecordV1 {
+            map_id: first.map_id,
+            user_id: first.user_id,
+            time: 50000,
+            timestamp: later,
+        });
+        ctx.monitoring_begin_finalization(id, later)?;
+        Ok(())
+    });
+    scan::complete_test_page(&w);
+    let cx = w.test.anonymous_view_context();
+    assert!(cx.node_is_finished(board));
+    assert_eq!(cx.node_resolve_output_data(board).unwrap()[0].time, 53145);
+    assert_eq!(cx.node_resolve_output_data(node).unwrap()[0].time, 50000);
+}
+
+#[test]
+fn schedule_finishes_paused_monitor_after_fresh_scan() {
+    scheduled_finish(false);
+}
+
+#[test]
+fn failed_schedule_retries_at_original_cutoff_without_starting_the_monitor() {
+    scheduled_finish(true);
+}
+
+fn scheduled_finish(retry: bool) {
+    use crate::{
+        competition::connection::{self, ConnectionKind, ConnectionRead},
+        schedule::{self, ScheduleRead},
+    };
+    let w = World::new();
+    let id = setup(&w, 100, 60);
+    let node = NodeHandle::MonitoringV1(id);
+    let source = w.as_owner(|ctx| {
+        monitoring_pause(ctx, id)?;
+        schedule::schedule_create(ctx, "Deadline".into(), COMPETITION, Vec2::ZERO, 0, false)?;
+        let schedule = ctx
+            .schedules_with_competition(COMPETITION)
+            .next()
+            .unwrap()
+            .id;
+        schedule::schedule_configured(ctx, schedule)?;
+        Ok(NodeHandle::ScheduleV1(schedule))
+    });
+    let mut procedure = w.test.procedure_context(World::owner_auth());
+    connection::connection_create(&mut procedure, source, node, ConnectionKind::Action).unwrap();
+    let cutoff = w.as_owner(|ctx| {
+        let connection = ctx.connection_origins_of(node).next().unwrap().id;
+        connection::connection_configured(ctx, connection)?;
+        if retry {
+            monitoring_unconfigure(ctx, id)?;
+        }
+        schedule::schedule_manual_run(ctx, source.id())?;
+        assert_eq!(ctx.node_is_finished(source), !retry);
+        assert_eq!(
+            ctx.connection_origins_of(node)
+                .next()
+                .unwrap()
+                .is_resolved(),
+            !retry
+        );
+        Ok(ctx.timestamp)
+    });
+    if retry {
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(5_000_000));
+    }
+    w.as_owner(|ctx| {
+        if retry {
+            monitoring_configured(ctx, id)?;
+            schedule::schedule_manual_run(ctx, source.id())?;
+        }
+        assert!(ctx.node_is_finished(source));
+        assert!(
+            ctx.connection_origins_of(node)
+                .next()
+                .unwrap()
+                .is_resolved()
+        );
+        assert!(matches!(ctx.monitoring_find(id)?.status, Finalizing(at) if at == cutoff));
+        Ok(())
+    });
+    scan::complete_test_page(&w);
+    assert!(w.test.anonymous_view_context().node_is_finished(node));
 }

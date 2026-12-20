@@ -10,6 +10,7 @@
         - [Connection](./user_connection.md)
         - [Match](./user_match.md)
         - [Leaderboard](./user_leaderboard.md)
+        - [Monitoring](./user_monitoring.md)
         - [Registration]()
         - [Schedule]()
         - [Server]()

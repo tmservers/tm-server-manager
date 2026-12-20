@@ -26,6 +26,11 @@ use crate::{
 #[derive(Clone)]
 pub(crate) struct LbContext {
     db: LocalReadOnly,
+    pub(crate) cutoff: Option<spacetimedb::Timestamp>,
+    /// Sources that were live when a pending deadline was requested.
+    pub(crate) pending_monitors: Rc<std::collections::BTreeSet<u32>>,
+    /// Trace all Monitoring sources, including unconfigured and frozen inputs.
+    pub(crate) monitors: Rc<RefCell<std::collections::BTreeSet<u32>>>,
     origin: NodeHandle,
     /// Built when the first script runs and shared by every node of the call.
     script_engine: Rc<OnceCell<Engine>>,
@@ -38,6 +43,9 @@ impl LbContext {
     pub(crate) fn new(ctx: &impl CtxDbRead, origin: NodeHandle) -> Self {
         LbContext {
             db: ctx.db_read_only().clone(),
+            cutoff: None,
+            monitors: Rc::default(),
+            pending_monitors: Rc::default(),
             origin,
             script_engine: Rc::default(),
             scripts: Rc::default(),

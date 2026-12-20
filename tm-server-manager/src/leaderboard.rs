@@ -3,6 +3,7 @@ use spacetimedb::{
     procedure, reducer, table, view,
 };
 
+use crate::leaderboard::completion::LeaderboardCompletionRead;
 use crate::{
     authorization::Authorization,
     auto_inc_manual::AutoIncWrite,
@@ -24,6 +25,7 @@ use crate::{
     },
 };
 
+pub(crate) mod completion;
 #[cfg(test)]
 mod migration_tests;
 #[cfg(test)]
@@ -220,7 +222,7 @@ pub(crate) fn leaderboard_configured(ctx: &ReducerContext, id: u32) -> Result<()
     ctx.node_check_dependents(node)?;
 
     // Everything before it could have finished while it got configured.
-    if ctx.node_pending_origins(node).is_empty() {
+    if ctx.node_is_finished(node) {
         internal_graph_resolution_node_finished(ctx, node)?;
     }
 
@@ -242,6 +244,7 @@ fn leaderboard_unconfigure(ctx: &ReducerContext, id: u32) -> Result<(), String> 
         return Err("Leaderboard is not in configured state".into());
     }
 
+    ctx.leaderboard_ensure_editable(NodeHandle::LeaderboardV1(id))?;
     let dependents = ctx.node_dependents(NodeHandle::LeaderboardV1(id));
     if !dependents.is_empty() {
         return Err(format!(
@@ -299,6 +302,9 @@ pub(crate) fn leaderboard_evaluate(
     cx: &LbContext,
     leaderboard_id: u32,
 ) -> Result<Vec<LbEntry>, LbError> {
+    if let Some(rows) = cx.leaderboard_final_result(leaderboard_id) {
+        return Ok(rows);
+    }
     let Some(lb) = cx
         .db_read_only()
         .tab_leaderboard_v3()

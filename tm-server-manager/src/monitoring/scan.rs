@@ -1,6 +1,7 @@
 //! A single periodic dispatcher bounds the global request rate. Each page is
 //! leased before HTTP so a slow request cannot race another tick for that page.
 use super::*;
+use crate::leaderboard::completion::LeaderboardCompletionPoll;
 use crate::{
     nadeo::{CompetitionNadeoCredentialsV1, Entry, Failure, NadeoAccountWrite},
     record::{MapRecordV1, MapRecordWrite},
@@ -26,6 +27,8 @@ pub(crate) struct MapScanPageV1 {
     offset: u32,
     interval_seconds: u32,
     last_success: Option<Timestamp>,
+    last_start: Option<Timestamp>,
+    claimed: Timestamp,
     count: u32,
     next: Timestamp,
     failures: u32,
@@ -43,9 +46,39 @@ pub(super) fn interval(demand: &[(u32, u32)]) -> u32 {
 }
 
 pub(crate) trait MapScanRead {
+    fn map_scan_refreshed(&self, map: u32, limit: u32, since: Timestamp) -> bool;
     fn map_scan_demand(&self, map: u32, offset: u32) -> Vec<(u32, u32)>;
 }
 impl<Db: CtxDbRead> MapScanRead for Db {
+    /// Require a contiguous fresh prefix, including the last short page for full scans.
+    fn map_scan_refreshed(&self, map: u32, limit: u32, since: Timestamp) -> bool {
+        let mut offset = 0u32;
+        loop {
+            let Some(p) = self
+                .db_read_only()
+                .tab_scan_page()
+                .by_offset()
+                .filter((map, offset))
+                .next()
+            else {
+                return false;
+            };
+            if !p.last_start.is_some_and(|t| t >= since) {
+                return false;
+            }
+            if p.count < 100 {
+                return true;
+            }
+            let Some(next) = offset.checked_add(100) else {
+                return true;
+            };
+            if limit != 0 && next >= limit {
+                return true;
+            }
+            offset = next;
+        }
+    }
+
     fn map_scan_demand(&self, map: u32, offset: u32) -> Vec<(u32, u32)> {
         self.db_read_only()
             .tab_monitoring_target()
@@ -54,7 +87,8 @@ impl<Db: CtxDbRead> MapScanRead for Db {
             .filter(|t| t.limit == 0 || offset < t.limit)
             .filter_map(|t| {
                 let m = self.monitoring_find(t.monitoring_id).ok()?;
-                (m.status == Running).then_some((m.parent_id, t.interval_seconds))
+                matches!(m.status, Running | Finalizing(_))
+                    .then_some((m.parent_id, t.interval_seconds))
             })
             .collect()
     }
@@ -84,6 +118,8 @@ impl<Db: CtxDbWrite> MapScanWrite for Db {
                 offset,
                 interval_seconds,
                 last_success: None,
+                last_start: None,
+                claimed: Timestamp::UNIX_EPOCH,
                 count: 0,
                 next: Timestamp::UNIX_EPOCH,
                 failures: 0,
@@ -182,6 +218,7 @@ impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp> MapScanUpdate for Db {
                 self.map_scan_ingest(page.map_id, entries)?;
                 page.count = entries.len() as u32;
                 page.last_success = Some(now);
+                page.last_start = Some(lease.claimed);
                 page.failures = 0;
                 page.error = None;
                 status.error = None;
@@ -243,6 +280,7 @@ impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp + spacetimedb::CtxWithRng> M
             let credentials = self.nadeo_credentials(account.competition_id)?;
             let uid = self.tm_map_find(page.map_id)?.uid;
             page.revision += 1;
+            page.claimed = now;
             page.leased_until = now + Duration::from_secs(60);
             account.retry_at = now + Duration::from_secs(2);
             self.nadeo_account_update(account);
@@ -265,13 +303,69 @@ fn map_scan_exec(ctx: &mut ProcedureContext, _tick: MapScanTickV1) -> Result<(),
         let result = account.page(ctx, &uid, lease.offset);
         ctx.try_with_tx(|tx| tx.map_scan_complete(&lease, &account, &result))?;
     }
-    Ok(())
+    ctx.poll_leaderboard_completions();
+    ctx.try_with_tx(|tx| tx.monitoring_check_pending())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_world::World;
+
+    #[test]
+    fn publication_waits_for_a_successful_scan_after_the_cutoff() {
+        use crate::{
+            competition::node::NodeRead,
+            leaderboard::{
+                self, LeadearboardRead,
+                completion::{self, LeaderboardFinalization},
+            },
+            test_world::COMPETITION,
+        };
+        let w = World::new();
+        let id = super::super::tests::setup(&w, 0, 60);
+        let board = w.as_owner(|ctx| {
+            leaderboard::leaderboard_create(
+                ctx,
+                "Result".into(),
+                COMPETITION,
+                Vec2::ZERO,
+                0,
+                false,
+            )?;
+            let id = ctx
+                .leaderboards_with_competition(COMPETITION)
+                .next()
+                .unwrap()
+                .id;
+            completion::leaderboard_manual_completion(ctx, id, true)?;
+            leaderboard::leaderboard_configured(ctx, id)?;
+            Ok(NodeHandle::LeaderboardV1(id))
+        });
+        w.feed(board, NodeHandle::MonitoringV1(id), vec![]);
+        w.as_owner(|ctx| {
+            ctx.leaderboard_begin_finalization(
+                board.id(),
+                Timestamp::from_micros_since_unix_epoch(1700000000000000),
+            )?;
+            let (page, account, _) = ctx.map_scan_claim().unwrap();
+            ctx.map_scan_complete(&page, &account, &Err(Failure::Rate(30)))
+        });
+        let mut procedure = w.test.procedure_context(World::owner_auth());
+        procedure.poll_leaderboard_completions();
+        assert!(!w.test.anonymous_view_context().node_is_finished(board));
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(31_000_000));
+        w.as_owner(|ctx| {
+            let (page, account, _) = ctx.map_scan_claim().unwrap();
+            ctx.map_scan_complete(&page, &account, &Ok(vec![]))
+        });
+        procedure.poll_leaderboard_completions();
+        let cx = w.test.anonymous_view_context();
+        assert!(cx.node_is_finished(board));
+        assert_eq!(cx.node_resolve_output_data(board).unwrap()[0].time, 53145);
+    }
 
     #[test]
     fn refresh_during_http_stays_due_after_success() {
@@ -289,6 +383,30 @@ mod tests {
             assert!(fresh.revision > page.revision);
             Ok(())
         });
+    }
+
+    #[test]
+    fn finishing_during_http_waits_for_an_immediate_second_request() {
+        use crate::competition::node::NodeRead;
+        let w = World::new();
+        let id = super::super::tests::setup(&w, 100, 3600);
+        let (page, account, _) = w.as_owner(|ctx| Ok(ctx.map_scan_claim().unwrap()));
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(3_000_000));
+        w.as_owner(|ctx| {
+            monitoring_finish(ctx, id)?;
+            ctx.map_scan_complete(&page, &account, &Ok(vec![]))?;
+            ctx.monitoring_check_pending()?;
+            assert!(!ctx.node_is_finished(NodeHandle::MonitoringV1(id)));
+            Ok(())
+        });
+        complete_test_page(&w);
+        assert!(
+            w.test
+                .anonymous_view_context()
+                .node_is_finished(NodeHandle::MonitoringV1(id))
+        );
     }
 
     #[test]
@@ -316,4 +434,13 @@ mod tests {
             Ok(())
         })
     }
+}
+
+#[cfg(test)]
+pub(super) fn complete_test_page(w: &crate::test_world::World) {
+    w.as_owner(|ctx| {
+        let (page, account, _) = ctx.map_scan_claim().unwrap();
+        ctx.map_scan_complete(&page, &account, &Ok(vec![]))?;
+        ctx.monitoring_check_pending()
+    });
 }

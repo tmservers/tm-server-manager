@@ -2,11 +2,12 @@ use std::collections::HashMap;
 
 use spacetimedb::{ReducerContext, Table};
 
+use crate::leaderboard::completion::{LeaderboardCompletionRead, LeaderboardCompletionWrite};
 use crate::{
     authorization::Authorization,
     competition::{
         CompetitionPermissionsV1,
-        connection::{ConnectionRead, ConnectionWrite},
+        connection::{ConnectionRead, ConnectionWrite, action::ConnectionActionWrite},
         node::{CompetitionNodePosition, NodeHandle, NodePositionRead, NodeWrite, Vec2},
         tab_competition,
     },
@@ -259,6 +260,9 @@ pub(super) fn competition_template_instantiate(
             Some(old_leaderboard),
             false,
         )?;
+        if ctx.leaderboard_manual_finished(old_id).is_some() {
+            ctx.leaderboard_set_manual(new_leaderboard.id, new_comp.id);
+        }
         leadearboard_map.insert(old_id, new_leaderboard);
     }
 
@@ -343,7 +347,13 @@ pub(super) fn competition_template_instantiate(
         if old_connection.is_data() {
             ctx.connection_data_instantiate(&old_connection, &new_connection)?;
         }
-        //TODO also instantiate action connections
+        if old_connection.is_action() {
+            ctx.connection_action_insert_finish(
+                new_comp.id,
+                new_connection.id,
+                new_connection.target(),
+            )?;
+        }
     }
 
     Ok(())
