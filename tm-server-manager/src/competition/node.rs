@@ -15,6 +15,7 @@ use crate::{
     },
     input::{InputRead, InputWrite},
     leaderboard::{LeadearboardRead, LeaderboardWrite, leaderboard_evaluate},
+    monitoring::{MonitoringOutput, MonitoringRead, MonitoringWrite},
     output::{OutputRead, OutputWrite},
     pipeline::{
         LbEntry, context::LbContext, error::LbError, modes::match_standings, shape::LbShape,
@@ -280,7 +281,7 @@ impl<Db: spacetimedb::CtxDbRead> NodeRead for Db {
             NodeHandle::RegistrationV1(reg) => Ok(self.registration_find(reg)?.get_comp_id()),
             NodeHandle::InputV1(node) => Ok(self.input_find(node)?.get_comp_id()),
             NodeHandle::OutputV1(node) => Ok(self.output_find(node)?.get_comp_id()),
-            NodeHandle::MonitoringV1(id) => Ok(crate::monitoring::find(self, id)?.parent_id),
+            NodeHandle::MonitoringV1(id) => Ok(self.monitoring_find(id)?.parent_id),
             NodeHandle::LeaderboardV1(node) => Ok(self.leaderboard_find(node)?.get_comp_id()),
         }
     }
@@ -404,9 +405,7 @@ impl<Db: spacetimedb::CtxDbRead> NodeRead for Db {
                 let node = self.output_find(n).unwrap();
                 node.is_template()
             }
-            NodeHandle::MonitoringV1(id) => {
-                crate::monitoring::find(self, id).is_ok_and(|m| m.is_template)
-            }
+            NodeHandle::MonitoringV1(id) => self.monitoring_find(id).is_ok_and(|m| m.is_template),
             NodeHandle::LeaderboardV1(n) => {
                 let node = self.leaderboard_find(n).unwrap();
                 node.is_template()
@@ -527,7 +526,7 @@ fn node_resolve_output_data_inner(
             node_resolve_input_data_inner(ctx, NodeHandle::CompetitionV1(comp))
         }
         NodeHandle::RegistrationV1(n) => Ok(ctx.registration_output(n)),
-        NodeHandle::MonitoringV1(id) => Ok(crate::monitoring::output(ctx, id)),
+        NodeHandle::MonitoringV1(id) => Ok(ctx.monitoring_output(id)),
         NodeHandle::LeaderboardV1(n) => leaderboard_evaluate(ctx, n),
     }
 }
@@ -604,7 +603,7 @@ impl<Db: spacetimedb::CtxDbWrite> NodeWrite for Db {
         }
 
         if let NodeHandle::MonitoringV1(id) = node {
-            crate::monitoring::remove(self, id);
+            self.monitoring_delete(id);
         }
         // Delete all associated connection tables involving the node.
         self.node_connections_delete(node);
@@ -624,7 +623,7 @@ impl<Db: spacetimedb::CtxDbWrite> NodeWrite for Db {
             NodeHandle::RegistrationV1(id) => self.registration_name_edit(id, name)?,
             NodeHandle::InputV1(id) => self.input_name_edit(id, name)?,
             NodeHandle::OutputV1(id) => self.output_name_edit(id, name)?,
-            NodeHandle::MonitoringV1(id) => crate::monitoring::rename(self, id, name)?,
+            NodeHandle::MonitoringV1(id) => self.monitoring_name_edit(id, name)?,
             NodeHandle::LeaderboardV1(id) => self.leaderboard_name_edit(id, name)?,
         }
 

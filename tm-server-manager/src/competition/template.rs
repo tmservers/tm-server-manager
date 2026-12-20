@@ -12,6 +12,7 @@ use crate::{
     },
     input::{InputRead, InputWrite},
     leaderboard::{LeadearboardRead, LeaderboardWrite},
+    monitoring::{MonitoringRead, MonitoringWrite},
     output::{OutputRead, OutputWrite},
     raw_server::config::{RawServerContigRead, RawServerContigWrite},
     registration::{RegistrationRead, RegistrationWrite},
@@ -230,16 +231,16 @@ pub(super) fn competition_template_instantiate(
     }
 
     let mut monitors = HashMap::new();
-    for old in crate::monitoring::in_competition(ctx, template_id).filter(|m| !m.is_template) {
+    for old in ctx
+        .monitorings_with_competition(template_id)
+        .filter(|m| !m.is_template)
+    {
         let handle = NodeHandle::MonitoringV1(old.id);
         let pos = positions
             .iter()
             .find(|p| p.node == handle)
             .map_or(Vec2::ZERO, |p| p.position);
-        monitors.insert(
-            old.id,
-            crate::monitoring::instantiate(ctx, old, new_comp.id, pos)?,
-        );
+        monitors.insert(old.id, ctx.monitoring_instantiate(old, new_comp.id, pos)?);
     }
     let mut leadearboard_map = HashMap::new();
     for old_leaderboard in leaderboards {

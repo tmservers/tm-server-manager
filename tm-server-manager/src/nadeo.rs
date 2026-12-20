@@ -13,23 +13,23 @@ const LIVE: &str =
 
 #[derive(Clone, SpacetimeType, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Tokens {
+struct NadeoTokenPairV1 {
     access_token: String,
     refresh_token: String,
 }
 
 #[derive(Clone)]
-#[table(accessor=tab_nadeo_credentials,private)]
-pub(crate) struct Credentials {
+#[table(accessor=tab_nadeo_credentials,vis_private)]
+pub(crate) struct CompetitionNadeoCredentialsV1 {
     #[primary_key]
     pub competition_id: u32,
-    core: Tokens,
-    live: Tokens,
+    core: NadeoTokenPairV1,
+    live: NadeoTokenPairV1,
 }
 
 #[derive(Clone)]
-#[table(accessor=tab_nadeo_account,private)]
-pub(crate) struct Account {
+#[table(accessor=tab_nadeo_account,vis_private)]
+pub(crate) struct CompetitionNadeoAccountV1 {
     #[primary_key]
     pub competition_id: u32,
     login: String,
@@ -38,16 +38,59 @@ pub(crate) struct Account {
     pub error: Option<String>,
 }
 
+pub(crate) trait NadeoAccountRead {
+    fn nadeo_account(&self, id: u32) -> Option<CompetitionNadeoAccountV1>;
+    fn nadeo_credentials(&self, id: u32) -> Option<CompetitionNadeoCredentialsV1>;
+    fn nadeo_credentials_current(&self, account: &CompetitionNadeoCredentialsV1) -> bool {
+        self.nadeo_credentials(account.competition_id)
+            .is_some_and(|c| c.live.access_token == account.live.access_token)
+    }
+}
+impl<Db: spacetimedb::CtxDbRead> NadeoAccountRead for Db {
+    fn nadeo_account(&self, id: u32) -> Option<CompetitionNadeoAccountV1> {
+        self.db_read_only()
+            .tab_nadeo_account()
+            .competition_id()
+            .find(id)
+    }
+    fn nadeo_credentials(&self, id: u32) -> Option<CompetitionNadeoCredentialsV1> {
+        self.db_read_only()
+            .tab_nadeo_credentials()
+            .competition_id()
+            .find(id)
+    }
+}
+
+pub(crate) trait NadeoAccountWrite: NadeoAccountRead {
+    fn nadeo_account_update(&self, account: CompetitionNadeoAccountV1);
+    fn nadeo_account_delete(&self, id: u32);
+}
+impl<Db: spacetimedb::CtxDbWrite> NadeoAccountWrite for Db {
+    fn nadeo_account_update(&self, account: CompetitionNadeoAccountV1) {
+        self.db()
+            .tab_nadeo_account()
+            .competition_id()
+            .update(account);
+    }
+    fn nadeo_account_delete(&self, id: u32) {
+        self.db()
+            .tab_nadeo_credentials()
+            .competition_id()
+            .delete(id);
+        self.db().tab_nadeo_account().competition_id().delete(id);
+    }
+}
+
 #[view(accessor=competition_nadeo_account,public)]
-fn competition_nadeo_account(ctx: &ViewContext, competition_id: u32) -> Option<Account> {
+fn competition_nadeo_account(
+    ctx: &ViewContext,
+    competition_id: u32,
+) -> Option<CompetitionNadeoAccountV1> {
     ctx.auth_builder(competition_id)
         .permission(Perm::NADEO_ACCOUNT_MANAGE)
         .authorize()
         .ok()?;
-    ctx.db
-        .tab_nadeo_account()
-        .competition_id()
-        .find(competition_id)
+    ctx.nadeo_account(competition_id)
 }
 
 #[derive(Debug)]
@@ -66,54 +109,68 @@ impl std::fmt::Display for Failure {
     }
 }
 
-fn send<T: serde::de::DeserializeOwned>(
-    ctx: &mut ProcedureContext,
-    url: String,
-    auth: String,
-    audience: Option<&str>,
-) -> Result<T, Failure> {
-    let request = Request::builder()
-        .method(if audience.is_some() { "POST" } else { "GET" })
-        .uri(url)
-        .header(
-            "User-Agent",
-            "tm-server-manager | github.com/tmservers/tm-server-manager",
-        )
-        .header("Authorization", auth)
-        .header("Content-Type", "application/json")
-        .body(
-            audience
-                .map(|a| format!(r#"{{"audience":"{a}"}}"#))
-                .unwrap_or_default(),
-        )
-        .map_err(|_| Failure::Other("Invalid Nadeo request".into()))?;
-    let response = ctx
-        .http
-        .send(request)
-        .map_err(|_| Failure::Other("Nadeo request failed".into()))?;
-    match response.status().as_u16() {
-        200 => {}
-        401 | 403 => return Err(Failure::Auth),
-        429 => {
-            return Err(Failure::Rate(
-                response
-                    .headers()
-                    .get("retry-after")
-                    .and_then(|v| v.to_str().ok()?.parse().ok())
-                    .unwrap_or(60),
-            ));
-        }
-        code => return Err(Failure::Other(format!("Nadeo HTTP {code}"))),
-    }
-    let mut bytes = response.into_body().into_string_lossy().into_bytes();
-    json::from_slice(&mut bytes).map_err(|_| Failure::Other("Malformed Nadeo response".into()))
+trait NadeoHttp {
+    fn nadeo_send<T: serde::de::DeserializeOwned>(
+        &mut self,
+        url: String,
+        auth: String,
+        audience: Option<&str>,
+    ) -> Result<T, Failure>;
 }
-
-fn authorize(ctx: &ReducerContext, id: u32) -> Result<(), String> {
-    ctx.auth_builder(id)
-        .permission(Perm::NADEO_ACCOUNT_MANAGE)
-        .authorize()
-        .map(|_| ())
+impl NadeoHttp for ProcedureContext {
+    fn nadeo_send<T: serde::de::DeserializeOwned>(
+        &mut self,
+        url: String,
+        auth: String,
+        audience: Option<&str>,
+    ) -> Result<T, Failure> {
+        let request = Request::builder()
+            .method(if audience.is_some() { "POST" } else { "GET" })
+            .uri(url)
+            .header(
+                "User-Agent",
+                "tm-server-manager | github.com/tmservers/tm-server-manager",
+            )
+            .header("Authorization", auth)
+            .header("Content-Type", "application/json")
+            .body(
+                audience
+                    .map(|a| format!(r#"{{"audience":"{a}"}}"#))
+                    .unwrap_or_default(),
+            )
+            .map_err(|_| Failure::Other("Invalid Nadeo request".into()))?;
+        let response = self
+            .http
+            .send(request)
+            .map_err(|_| Failure::Other("Nadeo request failed".into()))?;
+        match response.status().as_u16() {
+            200 => {}
+            401 | 403 => return Err(Failure::Auth),
+            429 => {
+                return Err(Failure::Rate(
+                    response
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|v| v.to_str().ok()?.parse().ok())
+                        .unwrap_or(60),
+                ));
+            }
+            code => return Err(Failure::Other(format!("Nadeo HTTP {code}"))),
+        }
+        let mut bytes = response.into_body().into_string_lossy().into_bytes();
+        json::from_slice(&mut bytes).map_err(|_| Failure::Other("Malformed Nadeo response".into()))
+    }
+}
+trait NadeoAccountAccess {
+    fn authorize_nadeo_account(&self, id: u32) -> Result<(), String>;
+}
+impl<Db: spacetimedb::CtxDbRead + spacetimedb::CtxWithSender> NadeoAccountAccess for Db {
+    fn authorize_nadeo_account(&self, id: u32) -> Result<(), String> {
+        self.auth_builder(id)
+            .permission(Perm::NADEO_ACCOUNT_MANAGE)
+            .authorize()
+            .map(|_| ())
+    }
 }
 
 #[procedure]
@@ -123,14 +180,13 @@ pub(crate) fn competition_nadeo_account_set(
     login: String,
     password: String,
 ) -> Result<(), String> {
-    ctx.try_with_tx(|tx| authorize(tx, competition_id))?;
+    ctx.try_with_tx(|tx| tx.authorize_nadeo_account(competition_id))?;
     let basic = format!(
         "Basic {}",
         BASE64_STANDARD.encode(format!("{login}:{password}"))
     );
     let mut token = |a| {
-        send::<Tokens>(
-            ctx,
+        ctx.nadeo_send::<NadeoTokenPairV1>(
             format!("{CORE}/v2/authentication/token/basic"),
             basic.clone(),
             Some(a),
@@ -140,21 +196,16 @@ pub(crate) fn competition_nadeo_account_set(
     let core = token("NadeoServices")?;
     let live = token("NadeoLiveServices")?;
     ctx.try_with_tx(|tx| {
-        authorize(tx, competition_id)?;
+        tx.authorize_nadeo_account(competition_id)?;
+        tx.nadeo_account_delete(competition_id);
         tx.db
             .tab_nadeo_credentials()
-            .competition_id()
-            .delete(competition_id);
-        tx.db
-            .tab_nadeo_account()
-            .competition_id()
-            .delete(competition_id);
-        tx.db.tab_nadeo_credentials().insert(Credentials {
-            competition_id,
-            core: core.clone(),
-            live: live.clone(),
-        });
-        tx.db.tab_nadeo_account().insert(Account {
+            .insert(CompetitionNadeoCredentialsV1 {
+                competition_id,
+                core: core.clone(),
+                live: live.clone(),
+            });
+        tx.db.tab_nadeo_account().insert(CompetitionNadeoAccountV1 {
             competition_id,
             login: login.clone(),
             authenticated_at: tx.timestamp,
@@ -170,27 +221,12 @@ fn competition_nadeo_account_remove(
     ctx: &ReducerContext,
     competition_id: u32,
 ) -> Result<(), String> {
-    authorize(ctx, competition_id)?;
-    ctx.db
-        .tab_nadeo_credentials()
-        .competition_id()
-        .delete(competition_id);
-    ctx.db
-        .tab_nadeo_account()
-        .competition_id()
-        .delete(competition_id);
+    ctx.authorize_nadeo_account(competition_id)?;
+    ctx.nadeo_account_delete(competition_id);
     Ok(())
 }
 
-impl Credentials {
-    pub fn valid(&self, ctx: &ReducerContext) -> bool {
-        ctx.db
-            .tab_nadeo_credentials()
-            .competition_id()
-            .find(self.competition_id)
-            .is_some_and(|c| c.live.access_token == self.live.access_token)
-    }
-
+impl CompetitionNadeoCredentialsV1 {
     fn get<T: serde::de::DeserializeOwned>(
         &mut self,
         ctx: &mut ProcedureContext,
@@ -199,12 +235,11 @@ impl Credentials {
     ) -> Result<T, Failure> {
         let tokens = if live { &mut self.live } else { &mut self.core };
         let auth = |t: &str| format!("nadeo_v1 t={t}");
-        match send(ctx, url.clone(), auth(&tokens.access_token), None) {
+        match ctx.nadeo_send(url.clone(), auth(&tokens.access_token), None) {
             Err(Failure::Auth) => {}
             result => return result,
         }
-        let fresh: Tokens = send(
-            ctx,
+        let fresh: NadeoTokenPairV1 = ctx.nadeo_send(
             format!("{CORE}/v2/authentication/token/refresh"),
             auth(&tokens.refresh_token),
             Some(if live {
@@ -215,10 +250,7 @@ impl Credentials {
         )?;
         ctx.try_with_tx(|tx| {
             let mut stored = tx
-                .db
-                .tab_nadeo_credentials()
-                .competition_id()
-                .find(self.competition_id)
+                .nadeo_credentials(self.competition_id)
                 .ok_or(Failure::Auth)?;
             let previous = if live {
                 &mut stored.live
@@ -236,7 +268,7 @@ impl Credentials {
             Ok(())
         })?;
         *tokens = fresh;
-        send(ctx, url, auth(&tokens.access_token), None)
+        ctx.nadeo_send(url, auth(&tokens.access_token), None)
     }
 
     pub fn metadata(&mut self, ctx: &mut ProcedureContext, uid: &str) -> Result<Metadata, Failure> {

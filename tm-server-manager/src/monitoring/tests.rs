@@ -1,3 +1,4 @@
+use super::scan::MapScanRead;
 use super::*;
 use crate::{
     competition::node::NodeRead,
@@ -39,7 +40,8 @@ pub(super) fn setup(world: &World, limit: u32, interval: u32) -> u32 {
     .unwrap();
     let id = world.as_owner(|ctx| {
         monitoring_create(ctx, "Monitor".into(), COMPETITION, Vec2::ZERO, false)?;
-        Ok(in_competition(ctx, COMPETITION)
+        Ok(ctx
+            .monitorings_with_competition(COMPETITION)
             .map(|m| m.id)
             .max()
             .unwrap())
@@ -65,11 +67,11 @@ fn shared_scans_and_pipeline_keep_achievement_time() {
     assert_eq!((r.position, r.time), (1, 53145));
     let t = Timestamp::from_micros_since_unix_epoch(1658783398000000);
     assert_eq!(r.timestamp, Some(t));
-    assert_eq!(scan::effective(&cx, r.map_id, 0), 30);
-    assert_eq!(scan::effective(&cx, r.map_id, 100), 300);
+    assert_eq!(scan::interval(&cx.map_scan_demand(r.map_id, 0)), 30);
+    assert_eq!(scan::interval(&cx.map_scan_demand(r.map_id, 100)), 300);
     world.as_owner(|ctx| monitoring_pause(ctx, fast));
     let cx = world.test.anonymous_view_context();
-    assert_eq!(scan::effective(&cx, r.map_id, 0), 300);
+    assert_eq!(scan::interval(&cx.map_scan_demand(r.map_id, 0)), 300);
     let target = world.finished_leaderboard("Cut");
     world.feed(
         target,
