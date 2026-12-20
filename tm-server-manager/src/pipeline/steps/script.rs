@@ -289,6 +289,7 @@ fn register_node(engine: &mut Engine) {
             NodeHandle::OutputV1(_) => "Output",
             NodeHandle::RegistrationV1(_) => "Registration",
             NodeHandle::LeaderboardV1(_) => "Leaderboard",
+            NodeHandle::MonitoringV1(_) => "Monitoring",
         })
         .register_fn("==", |a: NodeHandle, b: NodeHandle| a == b)
         .register_fn("!=", |a: NodeHandle, b: NodeHandle| a != b)
@@ -517,7 +518,7 @@ mod tests {
             LbScriptOutput::Standings,
         );
 
-        let rows = |entries: Vec<LbEntry>| -> Vec<(u32, u16, i32, NodeHandle, LbEntryKind)> {
+        let rows = |entries: Vec<LbEntry>| -> Vec<(u32, u32, i32, NodeHandle, LbEntryKind)> {
             entries
                 .iter()
                 .map(|e| (e.user_id, e.position, e.score, e.get_node(), e.kind))
@@ -671,7 +672,7 @@ mod tests {
 
         // Player 1 was first and sixth, player 2 second and third, both have 33 points.
         // Player 1 has a win, so they are ahead although player 2 appeared first.
-        let rows: Vec<(u32, u16, i32)> = standings
+        let rows: Vec<(u32, u32, i32)> = standings
             .iter()
             .map(|e| (e.user_id, e.position, e.score))
             .collect();

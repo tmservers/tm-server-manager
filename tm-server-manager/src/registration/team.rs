@@ -703,7 +703,7 @@ mod tests {
         })
         .unwrap();
 
-        let teams: Vec<(u32, u16)> = test
+        let teams: Vec<(u32, u32)> = test
             .anonymous_view_context()
             .registration_team_lb(REGISTRATION, &settings)
             .iter()

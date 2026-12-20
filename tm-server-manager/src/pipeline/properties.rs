@@ -75,7 +75,7 @@ fn rounds_of(matches: impl Strategy<Value = usize>) -> impl Strategy<Value = Vec
         for indices in places.values_mut() {
             indices.sort_by_key(|&i| (-rounds[i].score, rounds[i].user_id));
             for (place, &i) in (1u16..).zip(indices.iter()) {
-                rounds[i].position = place;
+                rounds[i].position = place.into();
             }
         }
         rounds
@@ -189,7 +189,7 @@ fn mismatch(entries: &[LbEntry], shape: LbShape) -> Option<String> {
 }
 
 /// What tells entries apart, all of it.
-fn fields(entries: &[LbEntry]) -> Vec<(u32, u32, u16, u16, u32, i32, i32, NodeHandle)> {
+fn fields(entries: &[LbEntry]) -> Vec<(u32, u32, u32, u16, u32, i32, i32, NodeHandle)> {
     entries
         .iter()
         .map(|e| {
@@ -209,8 +209,8 @@ fn fields(entries: &[LbEntry]) -> Vec<(u32, u32, u16, u16, u32, i32, i32, NodeHa
 
 /// The places are 1, 2, 3 and so on in the order of the entries and nobody comes twice.
 fn assert_ranked(standings: &[LbEntry]) -> Result<(), TestCaseError> {
-    let positions: Vec<u16> = standings.iter().map(|e| e.position).collect();
-    prop_assert_eq!(positions, (1..=standings.len() as u16).collect::<Vec<_>>());
+    let positions: Vec<u32> = standings.iter().map(|e| e.position).collect();
+    prop_assert_eq!(positions, (1..=standings.len() as u32).collect::<Vec<_>>());
     let participants: HashSet<LbParticipant> = standings.iter().map(|e| e.participant()).collect();
     prop_assert_eq!(
         participants.len(),

@@ -45,6 +45,7 @@ pub enum NodeHandle {
     OutputV1(u32),
     RegistrationV1(u32),
     LeaderboardV1(u32),
+    MonitoringV1(u32),
 }
 
 // This is done because of a petgraph trait bound.
@@ -69,6 +70,7 @@ impl NodeHandle {
             NodeHandle::OutputV1(h) => (6, h),
             NodeHandle::RegistrationV1(r) => (7, r),
             NodeHandle::LeaderboardV1(l) => (8, l),
+            NodeHandle::MonitoringV1(id) => (9, id),
         }
     }
 
@@ -82,6 +84,7 @@ impl NodeHandle {
             6 => Self::OutputV1(value),
             7 => Self::RegistrationV1(value),
             8 => Self::LeaderboardV1(value),
+            9 => Self::MonitoringV1(value),
             _ => unreachable!(),
         }
     }
@@ -277,6 +280,7 @@ impl<Db: spacetimedb::CtxDbRead> NodeRead for Db {
             NodeHandle::RegistrationV1(reg) => Ok(self.registration_find(reg)?.get_comp_id()),
             NodeHandle::InputV1(node) => Ok(self.input_find(node)?.get_comp_id()),
             NodeHandle::OutputV1(node) => Ok(self.output_find(node)?.get_comp_id()),
+            NodeHandle::MonitoringV1(id) => Ok(crate::monitoring::find(self, id)?.parent_id),
             NodeHandle::LeaderboardV1(node) => Ok(self.leaderboard_find(node)?.get_comp_id()),
         }
     }
@@ -314,6 +318,10 @@ impl<Db: spacetimedb::CtxDbRead> NodeRead for Db {
             NodeHandle::RegistrationV1(r) => Ok(match self.registration_find(r) {
                 Ok(registration) if registration.is_team() => LbShape::team_standings(node),
                 _ => LbShape::standings(node),
+            }),
+            NodeHandle::MonitoringV1(_) => Ok(LbShape {
+                maps: true,
+                ..LbShape::standings(node)
             }),
             NodeHandle::LeaderboardV1(n) => self.leaderboard_output_shape(n),
         }
@@ -362,7 +370,7 @@ impl<Db: spacetimedb::CtxDbRead> NodeRead for Db {
                 self.node_pending_origins(NodeHandle::CompetitionV1(input.get_comp_id()))
                     .is_empty()
             }),
-            NodeHandle::ServerV1(_) => false,
+            NodeHandle::ServerV1(_) | NodeHandle::MonitoringV1(_) => false,
         }
     }
 
@@ -395,6 +403,9 @@ impl<Db: spacetimedb::CtxDbRead> NodeRead for Db {
             NodeHandle::OutputV1(n) => {
                 let node = self.output_find(n).unwrap();
                 node.is_template()
+            }
+            NodeHandle::MonitoringV1(id) => {
+                crate::monitoring::find(self, id).is_ok_and(|m| m.is_template)
             }
             NodeHandle::LeaderboardV1(n) => {
                 let node = self.leaderboard_find(n).unwrap();
@@ -516,6 +527,7 @@ fn node_resolve_output_data_inner(
             node_resolve_input_data_inner(ctx, NodeHandle::CompetitionV1(comp))
         }
         NodeHandle::RegistrationV1(n) => Ok(ctx.registration_output(n)),
+        NodeHandle::MonitoringV1(id) => Ok(crate::monitoring::output(ctx, id)),
         NodeHandle::LeaderboardV1(n) => leaderboard_evaluate(ctx, n),
     }
 }
@@ -591,6 +603,9 @@ impl<Db: spacetimedb::CtxDbWrite> NodeWrite for Db {
             self.match_entrants_delete(match_id);
         }
 
+        if let NodeHandle::MonitoringV1(id) = node {
+            crate::monitoring::remove(self, id);
+        }
         // Delete all associated connection tables involving the node.
         self.node_connections_delete(node);
 
@@ -609,6 +624,7 @@ impl<Db: spacetimedb::CtxDbWrite> NodeWrite for Db {
             NodeHandle::RegistrationV1(id) => self.registration_name_edit(id, name)?,
             NodeHandle::InputV1(id) => self.input_name_edit(id, name)?,
             NodeHandle::OutputV1(id) => self.output_name_edit(id, name)?,
+            NodeHandle::MonitoringV1(id) => crate::monitoring::rename(self, id, name)?,
             NodeHandle::LeaderboardV1(id) => self.leaderboard_name_edit(id, name)?,
         }
 

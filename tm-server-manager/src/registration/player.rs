@@ -224,7 +224,7 @@ mod tests {
         })
         .unwrap();
 
-        let registered: Vec<(u32, u16)> = test
+        let registered: Vec<(u32, u32)> = test
             .anonymous_view_context()
             .registration_lb(1)
             .iter()

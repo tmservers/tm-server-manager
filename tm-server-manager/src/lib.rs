@@ -13,6 +13,8 @@ pub mod env;
 pub mod input;
 pub mod leaderboard;
 pub mod maps;
+mod nadeo;
+mod monitoring;
 pub mod output;
 pub mod pipeline;
 pub mod project;

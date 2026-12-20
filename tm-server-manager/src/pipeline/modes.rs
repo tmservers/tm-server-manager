@@ -292,7 +292,7 @@ mod tests {
         .unwrap();
 
         // In both matches player 1 has more points and player 2 the better time, so the order shows the mode used.
-        let rows: Vec<(NodeHandle, u32, u16)> = standings
+        let rows: Vec<(NodeHandle, u32, u32)> = standings
             .iter()
             .map(|s| (s.get_node(), s.user_id, s.position))
             .collect();

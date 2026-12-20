@@ -7,11 +7,11 @@ use crate::pipeline::LbEntry;
 
 /// An entry which has a place in a leaderboard.
 pub(crate) trait LbRow: Copy {
-    fn set_position(&mut self, position: u16);
+    fn set_position(&mut self, position: u32);
 }
 
 impl LbRow for LbEntry {
-    fn set_position(&mut self, position: u16) {
+    fn set_position(&mut self, position: u32) {
         self.position = position;
     }
 }
@@ -125,7 +125,7 @@ impl<E> LbRows<E> for Vec<E> {
         E: LbRow,
     {
         for (index, entry) in self.iter_mut().enumerate() {
-            entry.set_position((index + 1) as u16);
+            entry.set_position((index + 1) as u32);
         }
         self
     }

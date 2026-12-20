@@ -289,7 +289,7 @@ impl World {
     }
 
     /// The rounds of the match as (round, account, points, position), sorted.
-    pub(crate) fn rounds(&self, match_id: u32) -> Vec<(u16, String, i32, u16)> {
+    pub(crate) fn rounds(&self, match_id: u32) -> Vec<(u16, String, i32, u32)> {
         let cx = self.test.anonymous_view_context();
         let mut rounds: Vec<_> = cx
             .match_rounds(match_id)
@@ -692,7 +692,7 @@ mod tests {
                 (2, b.clone(), 10, 1),
             ]
         );
-        let standings: Vec<(String, u16, i32)> = world
+        let standings: Vec<(String, u32, i32)> = world
             .standings(match_id)
             .iter()
             .map(|e| (world.account(e.user_id), e.position, e.score))

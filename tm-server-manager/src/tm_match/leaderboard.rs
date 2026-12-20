@@ -527,7 +527,7 @@ mod tests {
         })
         .unwrap();
 
-        let rounds: Vec<(u16, u32, u16)> = test
+        let rounds: Vec<(u16, u32, u32)> = test
             .anonymous_view_context()
             .match_rounds(1)
             .iter()
@@ -565,7 +565,7 @@ mod tests {
         )
         .unwrap();
 
-        let rows: Vec<(u32, u16, i32)> = standings
+        let rows: Vec<(u32, u32, i32)> = standings
             .iter()
             .map(|e| (e.user_id, e.position, e.score))
             .collect();
@@ -585,7 +585,7 @@ mod tests {
         server.post(&world, round(1, &[(&b, 31_000, 6), (&a, 30_000, 10)]));
         server.post(&world, round(2, &[(&b, 29_000, 10), (&a, 32_000, 6)]));
 
-        let standings: Vec<(String, u16, i32)> = world
+        let standings: Vec<(String, u32, i32)> = world
             .standings(match_id)
             .iter()
             .map(|e| (world.account(e.user_id), e.position, e.score))
