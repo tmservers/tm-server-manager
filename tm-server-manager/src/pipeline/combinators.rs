@@ -105,7 +105,7 @@ pub(crate) trait LbRows<E>: Sized {
     where
         E: LbRow;
     /// The entries at the places, starting at 1. Places which do not exist are skipped.
-    fn places(&self, places: &[u16]) -> Self
+    fn places<P: Copy + Into<u32>>(&self, places: &[P]) -> Self
     where
         E: Copy;
 }
@@ -130,13 +130,13 @@ impl<E> LbRows<E> for Vec<E> {
         self
     }
 
-    fn places(&self, places: &[u16]) -> Self
+    fn places<P: Copy + Into<u32>>(&self, places: &[P]) -> Self
     where
         E: Copy,
     {
         places
             .iter()
-            .filter_map(|place| self.get(place.checked_sub(1)? as usize).copied())
+            .filter_map(|place| self.get((*place).into().checked_sub(1)? as usize).copied())
             .collect()
     }
 }
