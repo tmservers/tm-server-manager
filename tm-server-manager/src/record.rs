@@ -4,7 +4,7 @@ use spacetimedb::{AnonymousViewContext, CtxDbRead, Query, Timestamp, table, view
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[table(accessor = tab_map_record, vis_private,
+#[table(accessor = tab_map_record, private,
     index(accessor = by_map_user, hash(columns = [map_id, user_id])))]
 pub struct MapRecordV1 {
     #[index(hash)]
@@ -16,8 +16,9 @@ pub struct MapRecordV1 {
     pub time: u32,
 }
 
-#[view(accessor = map_records, public)]
-fn map_records(ctx: &AnonymousViewContext, map_id: u32) -> impl Query<MapRecordV1> {
+/// Opt in to the full achievement history only for timeline and graph clients.
+#[view(accessor = map_record_history, public)]
+fn map_record_history(ctx: &AnonymousViewContext, map_id: u32) -> impl Query<MapRecordV1> {
     ctx.from.tab_map_record().filter(|r| r.map_id.eq(map_id))
 }
 
@@ -30,8 +31,9 @@ fn map_player_records(ctx: &AnonymousViewContext, map_id: u32, user_id: u32) -> 
         .collect()
 }
 
-#[view(accessor = map_leaderboard, public)]
-fn map_leaderboard(ctx: &AnonymousViewContext, map_id: u32) -> Vec<MapRecordV1> {
+/// Only one row per player crosses the subscription boundary.
+#[view(accessor = map_records, public)]
+fn map_records(ctx: &AnonymousViewContext, map_id: u32) -> Vec<MapRecordV1> {
     standings(ctx, map_id, None)
 }
 
@@ -100,5 +102,11 @@ mod tests {
             assert_eq!(standings(ctx, 1, None), [improved, first]);
             Ok(())
         });
+        let cx = world.test.anonymous_view_context();
+        let current = map_records(&cx, 1);
+        assert_eq!(current.len(), 2);
+        assert_eq!(current[0].time, 150);
+        assert_eq!(map_player_records(&cx, 1, 2).len(), 2);
+        assert_eq!(cx.db.tab_map_record().map_id().filter(1u32).count(), 3);
     }
 }
