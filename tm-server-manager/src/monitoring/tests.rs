@@ -55,6 +55,24 @@ pub(crate) fn setup(world: &World, limit: u32, interval: u32) -> u32 {
 }
 
 #[test]
+fn monitoring_maps_exposes_the_saved_map_and_author_for_this_monitor() {
+    use crate::user::UserRead;
+
+    let world = World::new();
+    let id = setup(&world, 100, 60);
+    let ctx = world.test.anonymous_view_context();
+    let maps = monitoring_maps(&ctx, id);
+    assert_eq!(maps.len(), 1);
+    assert_eq!(maps[0].id, monitoring_targets(&ctx, id)[0].map_id);
+    assert_eq!(maps[0].name, "Map");
+    assert_eq!(
+        ctx.user_account_from_id(maps[0].author_user_id),
+        Uuid::parse_str("00000000-0000-4000-8000-000000000001").unwrap()
+    );
+    assert!(monitoring_maps(&ctx, id + 1).is_empty());
+}
+
+#[test]
 fn bronze_fallback_includes_empty_maps_and_players_without_records() {
     use crate::pipeline::{
         evaluate_steps,

@@ -252,6 +252,7 @@ pub mod monitoring_configured_reducer;
 pub mod monitoring_create_reducer;
 pub mod monitoring_final_result_v_1_type;
 pub mod monitoring_finish_reducer;
+pub mod monitoring_maps_table;
 pub mod monitoring_pause_reducer;
 pub mod monitoring_pending_scan_v_1_type;
 pub mod monitoring_scan_now_reducer;
@@ -692,6 +693,7 @@ pub use monitoring_configured_reducer::monitoring_configured;
 pub use monitoring_create_reducer::monitoring_create;
 pub use monitoring_final_result_v_1_type::MonitoringFinalResultV1;
 pub use monitoring_finish_reducer::monitoring_finish;
+pub use monitoring_maps_table::*;
 pub use monitoring_pause_reducer::monitoring_pause;
 pub use monitoring_pending_scan_v_1_type::MonitoringPendingScanV1;
 pub use monitoring_scan_now_reducer::monitoring_scan_now;
@@ -2257,6 +2259,7 @@ pub struct DbUpdate {
     match_map: __sdk::TableUpdate<TabTmMap>,
     match_race_laps: __sdk::TableUpdate<MatchRaceLap>,
     match_state: __sdk::TableUpdate<MatchState>,
+    monitoring_maps: __sdk::TableUpdate<TabTmMap>,
     monitoring_targets: __sdk::TableUpdate<MonitoringTargetV1>,
     my_competition_permissions: __sdk::TableUpdate<MyCompetitionPermissions>,
     my_match_driver: __sdk::TableUpdate<MatchDriver>,
@@ -2427,6 +2430,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "match_state" => db_update
                     .match_state
                     .append(match_state_table::parse_table_update(table_update)?),
+                "monitoring_maps" => db_update
+                    .monitoring_maps
+                    .append(monitoring_maps_table::parse_table_update(table_update)?),
                 "monitoring_targets" => db_update
                     .monitoring_targets
                     .append(monitoring_targets_table::parse_table_update(table_update)?),
@@ -2663,6 +2669,8 @@ impl __sdk::DbUpdate for DbUpdate {
             cache.apply_diff_to_table::<MatchRaceLap>("match_race_laps", &self.match_race_laps);
         diff.match_state =
             cache.apply_diff_to_table::<MatchState>("match_state", &self.match_state);
+        diff.monitoring_maps =
+            cache.apply_diff_to_table::<TabTmMap>("monitoring_maps", &self.monitoring_maps);
         diff.monitoring_targets = cache.apply_diff_to_table::<MonitoringTargetV1>(
             "monitoring_targets",
             &self.monitoring_targets,
@@ -2854,6 +2862,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "match_state" => db_update
                     .match_state
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "monitoring_maps" => db_update
+                    .monitoring_maps
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "monitoring_targets" => db_update
                     .monitoring_targets
@@ -3066,6 +3077,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "match_state" => db_update
                     .match_state
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "monitoring_maps" => db_update
+                    .monitoring_maps
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "monitoring_targets" => db_update
                     .monitoring_targets
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -3191,6 +3205,7 @@ pub struct AppliedDiff<'r> {
     match_map: __sdk::TableAppliedDiff<'r, TabTmMap>,
     match_race_laps: __sdk::TableAppliedDiff<'r, MatchRaceLap>,
     match_state: __sdk::TableAppliedDiff<'r, MatchState>,
+    monitoring_maps: __sdk::TableAppliedDiff<'r, TabTmMap>,
     monitoring_targets: __sdk::TableAppliedDiff<'r, MonitoringTargetV1>,
     my_competition_permissions: __sdk::TableAppliedDiff<'r, MyCompetitionPermissions>,
     my_match_driver: __sdk::TableAppliedDiff<'r, MatchDriver>,
@@ -3430,6 +3445,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<MatchState>("match_state", &self.match_state, event);
+        callbacks.invoke_table_row_callbacks::<TabTmMap>(
+            "monitoring_maps",
+            &self.monitoring_maps,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<MonitoringTargetV1>(
             "monitoring_targets",
             &self.monitoring_targets,
@@ -4228,6 +4248,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         match_map_table::register_table(client_cache);
         match_race_laps_table::register_table(client_cache);
         match_state_table::register_table(client_cache);
+        monitoring_maps_table::register_table(client_cache);
         monitoring_targets_table::register_table(client_cache);
         my_competition_permissions_table::register_table(client_cache);
         my_match_driver_table::register_table(client_cache);

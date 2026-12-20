@@ -248,6 +248,13 @@ fn monitoring_targets(ctx: &AnonymousViewContext, monitoring_id: u32) -> Vec<Mon
     ctx.monitoring_targets(monitoring_id).collect()
 }
 
+#[view(accessor=monitoring_maps,public)]
+fn monitoring_maps(ctx: &AnonymousViewContext, monitoring_id: u32) -> Vec<TabTmMap> {
+    ctx.monitoring_targets(monitoring_id)
+        .filter_map(|target| ctx.tm_map_find(target.map_id))
+        .collect()
+}
+
 #[reducer]
 pub(crate) fn monitoring_create(
     ctx: &ReducerContext,
