@@ -22,6 +22,7 @@ pub mod competition_connections_data_table;
 pub mod competition_connections_table;
 pub mod competition_create_reducer;
 pub mod competition_inputs_table;
+pub mod competition_leaderboard_completions_table;
 pub mod competition_leaderboards_table;
 pub mod competition_manialink_type;
 pub mod competition_manialinks_table;
@@ -29,6 +30,12 @@ pub mod competition_match_configs_table;
 pub mod competition_matches_table;
 pub mod competition_member_type;
 pub mod competition_members_table;
+pub mod competition_monitorings_table;
+pub mod competition_nadeo_account_remove_reducer;
+pub mod competition_nadeo_account_set_procedure;
+pub mod competition_nadeo_account_table;
+pub mod competition_nadeo_account_v_1_type;
+pub mod competition_nadeo_credentials_v_1_type;
 pub mod competition_node_position_type;
 pub mod competition_node_position_update_reducer;
 pub mod competition_node_positions_table;
@@ -44,6 +51,7 @@ pub mod competition_role_member_type;
 pub mod competition_role_members_table;
 pub mod competition_role_type;
 pub mod competition_roles_table;
+pub mod competition_schedules_table;
 pub mod competition_server_type;
 pub mod competition_servers_table;
 pub mod competition_shared_configs_table;
@@ -131,13 +139,20 @@ pub mod lb_script_output_type;
 pub mod lb_script_settings_type;
 pub mod lb_select_first_offset_n_type;
 pub mod lb_select_places_type;
+pub mod lb_select_range_v_2_type;
 pub mod lb_select_settings_type;
 pub mod lb_settings_type;
 pub mod lb_settings_v_2_type;
 pub mod lb_settings_v_3_type;
 pub mod lb_sort_settings_type;
+pub mod leaderboard_accept_available_reducer;
+pub mod leaderboard_completion_v_1_type;
 pub mod leaderboard_configured_reducer;
 pub mod leaderboard_create_reducer;
+pub mod leaderboard_final_result_v_1_type;
+pub mod leaderboard_finish_reducer;
+pub mod leaderboard_manual_completion_reducer;
+pub mod leaderboard_scan_requirement_v_1_type;
 pub mod leaderboard_settings_update_reducer;
 pub mod leaderboard_status_type;
 pub mod leaderboard_unconfigure_reducer;
@@ -153,8 +168,16 @@ pub mod manialink_revise_reducer;
 pub mod manialink_revision_type;
 pub mod manialink_revisions_table;
 pub mod manialink_type;
+pub mod map_leaderboard_at_table;
+pub mod map_player_records_table;
 pub mod map_pool_config_type;
 pub mod map_position_type;
+pub mod map_record_history_table;
+pub mod map_record_v_1_type;
+pub mod map_records_table;
+pub mod map_scan_coverage_table;
+pub mod map_scan_page_v_1_type;
+pub mod map_scan_tick_v_1_type;
 pub mod map_type;
 pub mod maps_per_match_type;
 pub mod marker_anchor_type;
@@ -170,7 +193,9 @@ pub mod match_create_reducer;
 pub mod match_driver_record_reducer;
 pub mod match_driver_record_type;
 pub mod match_driver_standings_table;
+pub mod match_driver_state_table;
 pub mod match_driver_state_type;
+pub mod match_driver_status_type;
 pub mod match_driver_team_standings_table;
 pub mod match_driver_type;
 pub mod match_end_reducer;
@@ -217,9 +242,27 @@ pub mod method_call_type;
 pub mod method_error_type;
 pub mod method_response_type;
 pub mod migration_connection_data_to_v_2_reducer;
+pub mod migration_current_map_records_reducer;
 pub mod migration_leaderboard_to_v_3_reducer;
 pub mod mode_settings_type;
 pub mod mode_settings_v_2_type;
+pub mod monitoring_accept_available_reducer;
+pub mod monitoring_configured_reducer;
+pub mod monitoring_create_reducer;
+pub mod monitoring_final_result_v_1_type;
+pub mod monitoring_finish_reducer;
+pub mod monitoring_pause_reducer;
+pub mod monitoring_pending_scan_v_1_type;
+pub mod monitoring_scan_now_reducer;
+pub mod monitoring_start_reducer;
+pub mod monitoring_status_type;
+pub mod monitoring_target_add_procedure;
+pub mod monitoring_target_remove_reducer;
+pub mod monitoring_target_update_reducer;
+pub mod monitoring_target_v_1_type;
+pub mod monitoring_targets_table;
+pub mod monitoring_unconfigure_reducer;
+pub mod monitoring_v_1_type;
 pub mod my_competition_permissions_table;
 pub mod my_competition_permissions_type;
 pub mod my_match_driver_table;
@@ -231,10 +274,12 @@ pub mod my_raw_servers_table;
 pub mod my_server_manialinks_table;
 pub mod my_team_invites_table;
 pub mod my_user_table;
+pub mod nadeo_token_pair_v_1_type;
 pub mod node_delete_reducer;
 pub mod node_handle_type;
 pub mod node_leaderboard_input_finalize_procedure;
 pub mod node_leaderboard_input_procedure;
+pub mod node_leaderboard_output_at_procedure;
 pub mod node_leaderboard_output_procedure;
 pub mod node_leaderboard_output_raw_procedure;
 pub mod node_name_edit_reducer;
@@ -312,6 +357,7 @@ pub mod role_remove_reducer;
 pub mod round_time_type;
 pub mod rounds_per_map_type;
 pub mod rounds_type;
+pub mod schedule_action_failure_v_1_type;
 pub mod schedule_configured_reducer;
 pub mod schedule_create_reducer;
 pub mod schedule_exec_v_1_type;
@@ -415,6 +461,7 @@ pub use competition_connections_data_table::*;
 pub use competition_connections_table::*;
 pub use competition_create_reducer::competition_create;
 pub use competition_inputs_table::*;
+pub use competition_leaderboard_completions_table::*;
 pub use competition_leaderboards_table::*;
 pub use competition_manialink_type::CompetitionManialink;
 pub use competition_manialinks_table::*;
@@ -422,6 +469,12 @@ pub use competition_match_configs_table::*;
 pub use competition_matches_table::*;
 pub use competition_member_type::CompetitionMember;
 pub use competition_members_table::*;
+pub use competition_monitorings_table::*;
+pub use competition_nadeo_account_remove_reducer::competition_nadeo_account_remove;
+pub use competition_nadeo_account_set_procedure::competition_nadeo_account_set;
+pub use competition_nadeo_account_table::*;
+pub use competition_nadeo_account_v_1_type::CompetitionNadeoAccountV1;
+pub use competition_nadeo_credentials_v_1_type::CompetitionNadeoCredentialsV1;
 pub use competition_node_position_type::CompetitionNodePosition;
 pub use competition_node_position_update_reducer::competition_node_position_update;
 pub use competition_node_positions_table::*;
@@ -437,6 +490,7 @@ pub use competition_role_member_type::CompetitionRoleMember;
 pub use competition_role_members_table::*;
 pub use competition_role_type::CompetitionRole;
 pub use competition_roles_table::*;
+pub use competition_schedules_table::*;
 pub use competition_server_type::CompetitionServer;
 pub use competition_servers_table::*;
 pub use competition_shared_configs_table::*;
@@ -524,13 +578,20 @@ pub use lb_script_output_type::LbScriptOutput;
 pub use lb_script_settings_type::LbScriptSettings;
 pub use lb_select_first_offset_n_type::LbSelectFirstOffsetN;
 pub use lb_select_places_type::LbSelectPlaces;
+pub use lb_select_range_v_2_type::LbSelectRangeV2;
 pub use lb_select_settings_type::LbSelectSettings;
 pub use lb_settings_type::LbSettings;
 pub use lb_settings_v_2_type::LbSettingsV2;
 pub use lb_settings_v_3_type::LbSettingsV3;
 pub use lb_sort_settings_type::LbSortSettings;
+pub use leaderboard_accept_available_reducer::leaderboard_accept_available;
+pub use leaderboard_completion_v_1_type::LeaderboardCompletionV1;
 pub use leaderboard_configured_reducer::leaderboard_configured;
 pub use leaderboard_create_reducer::leaderboard_create;
+pub use leaderboard_final_result_v_1_type::LeaderboardFinalResultV1;
+pub use leaderboard_finish_reducer::leaderboard_finish;
+pub use leaderboard_manual_completion_reducer::leaderboard_manual_completion;
+pub use leaderboard_scan_requirement_v_1_type::LeaderboardScanRequirementV1;
 pub use leaderboard_settings_update_reducer::leaderboard_settings_update;
 pub use leaderboard_status_type::LeaderboardStatus;
 pub use leaderboard_unconfigure_reducer::leaderboard_unconfigure;
@@ -546,8 +607,16 @@ pub use manialink_revise_reducer::manialink_revise;
 pub use manialink_revision_type::ManialinkRevision;
 pub use manialink_revisions_table::*;
 pub use manialink_type::Manialink;
+pub use map_leaderboard_at_table::*;
+pub use map_player_records_table::*;
 pub use map_pool_config_type::MapPoolConfig;
 pub use map_position_type::MapPosition;
+pub use map_record_history_table::*;
+pub use map_record_v_1_type::MapRecordV1;
+pub use map_records_table::*;
+pub use map_scan_coverage_table::*;
+pub use map_scan_page_v_1_type::MapScanPageV1;
+pub use map_scan_tick_v_1_type::MapScanTickV1;
 pub use map_type::Map;
 pub use maps_per_match_type::MapsPerMatch;
 pub use marker_anchor_type::MarkerAnchor;
@@ -563,7 +632,9 @@ pub use match_create_reducer::match_create;
 pub use match_driver_record_reducer::match_driver_record;
 pub use match_driver_record_type::MatchDriverRecord;
 pub use match_driver_standings_table::*;
+pub use match_driver_state_table::*;
 pub use match_driver_state_type::MatchDriverState;
+pub use match_driver_status_type::MatchDriverStatus;
 pub use match_driver_team_standings_table::*;
 pub use match_driver_type::MatchDriver;
 pub use match_end_reducer::match_end;
@@ -610,9 +681,27 @@ pub use method_call_type::MethodCall;
 pub use method_error_type::MethodError;
 pub use method_response_type::MethodResponse;
 pub use migration_connection_data_to_v_2_reducer::migration_connection_data_to_v_2;
+pub use migration_current_map_records_reducer::migration_current_map_records;
 pub use migration_leaderboard_to_v_3_reducer::migration_leaderboard_to_v_3;
 pub use mode_settings_type::ModeSettings;
 pub use mode_settings_v_2_type::ModeSettingsV2;
+pub use monitoring_accept_available_reducer::monitoring_accept_available;
+pub use monitoring_configured_reducer::monitoring_configured;
+pub use monitoring_create_reducer::monitoring_create;
+pub use monitoring_final_result_v_1_type::MonitoringFinalResultV1;
+pub use monitoring_finish_reducer::monitoring_finish;
+pub use monitoring_pause_reducer::monitoring_pause;
+pub use monitoring_pending_scan_v_1_type::MonitoringPendingScanV1;
+pub use monitoring_scan_now_reducer::monitoring_scan_now;
+pub use monitoring_start_reducer::monitoring_start;
+pub use monitoring_status_type::MonitoringStatus;
+pub use monitoring_target_add_procedure::monitoring_target_add;
+pub use monitoring_target_remove_reducer::monitoring_target_remove;
+pub use monitoring_target_update_reducer::monitoring_target_update;
+pub use monitoring_target_v_1_type::MonitoringTargetV1;
+pub use monitoring_targets_table::*;
+pub use monitoring_unconfigure_reducer::monitoring_unconfigure;
+pub use monitoring_v_1_type::MonitoringV1;
 pub use my_competition_permissions_table::*;
 pub use my_competition_permissions_type::MyCompetitionPermissions;
 pub use my_match_driver_table::*;
@@ -624,10 +713,12 @@ pub use my_raw_servers_table::*;
 pub use my_server_manialinks_table::*;
 pub use my_team_invites_table::*;
 pub use my_user_table::*;
+pub use nadeo_token_pair_v_1_type::NadeoTokenPairV1;
 pub use node_delete_reducer::node_delete;
 pub use node_handle_type::NodeHandle;
 pub use node_leaderboard_input_finalize_procedure::node_leaderboard_input_finalize;
 pub use node_leaderboard_input_procedure::node_leaderboard_input;
+pub use node_leaderboard_output_at_procedure::node_leaderboard_output_at;
 pub use node_leaderboard_output_procedure::node_leaderboard_output;
 pub use node_leaderboard_output_raw_procedure::node_leaderboard_output_raw;
 pub use node_name_edit_reducer::node_name_edit;
@@ -705,6 +796,7 @@ pub use role_remove_reducer::role_remove;
 pub use round_time_type::RoundTime;
 pub use rounds_per_map_type::RoundsPerMap;
 pub use rounds_type::Rounds;
+pub use schedule_action_failure_v_1_type::ScheduleActionFailureV1;
 pub use schedule_configured_reducer::schedule_configured;
 pub use schedule_create_reducer::schedule_create;
 pub use schedule_exec_v_1_type::ScheduleExecV1;
@@ -800,28 +892,139 @@ pub use way_point_type::WayPoint;
 /// to indicate which reducer caused the event.
 
 pub enum Reducer {
-    RawServerPlayerAdd {
-        account_id: __sdk::Uuid,
-        spectator: bool,
+    CompetitionConnectionDataUpdate {
+        connection_id: u32,
+        settings: Vec<LbSettingsV3>,
+        slot: u16,
     },
-    MatchReseed {
-        match_id: u32,
-        order: Vec<u16>,
+    CompetitionCreate {
+        name: String,
+        parent_id: u32,
+        position: Vec2,
+        with_template: u32,
+    },
+    CompetitionNadeoAccountRemove {
+        competition_id: u32,
+    },
+    CompetitionNodePositionUpdate {
+        node: NodeHandle,
+        position: Vec2,
+    },
+    CompetitionNodePositionsUpdate {
+        positions: Vec<NodePositionUpdate>,
+    },
+    ConnectionActionUpdate {
+        connection_id: u32,
+        action: ConnectionAction,
     },
     ConnectionConfigured {
-        connection_id: u32,
-    },
-    ConnectionUnconfigure {
         connection_id: u32,
     },
     ConnectionDelete {
         id: u32,
     },
-    MatchRoundPlayerSetScoreManual {
+    ConnectionUnconfigure {
+        connection_id: u32,
+    },
+    CreateProject {
+        name: String,
+        description: String,
+        kind: ProjectKind,
+        starting_at: __sdk::Timestamp,
+        ending_at: __sdk::Timestamp,
+    },
+    InputCreate {
+        name: String,
+        parent_id: u32,
+        position: Vec2,
+        with_template: u32,
+        as_template: bool,
+    },
+    LeaderboardAcceptAvailable {
+        id: u32,
+    },
+    LeaderboardConfigured {
+        id: u32,
+    },
+    LeaderboardCreate {
+        name: String,
+        parent_id: u32,
+        position: Vec2,
+        with_template: u32,
+        as_template: bool,
+    },
+    LeaderboardFinish {
+        id: u32,
+    },
+    LeaderboardManualCompletion {
+        id: u32,
+        enabled: bool,
+    },
+    LeaderboardSettingsUpdate {
+        id: u32,
+        settings: Vec<LbSettingsV3>,
+    },
+    LeaderboardUnconfigure {
+        id: u32,
+    },
+    ManialinkCreate {
+        competition_id: u32,
+        name: String,
+        xml: String,
+        manifest: UiManifest,
+    },
+    ManialinkRename {
+        manialink_id: u32,
+        name: String,
+    },
+    ManialinkRevise {
+        manialink_id: u32,
+        xml: String,
+        manifest: UiManifest,
+    },
+    MatchAssignServer {
+        to: u32,
+        server_id: u32,
+    },
+    MatchConfigured {
+        id: u32,
+    },
+    MatchCreate {
+        name: String,
+        parent_id: u32,
+        position: Vec2,
+        with_template: u32,
+        as_template: bool,
+    },
+    MatchDriverRecord {
+        session: u32,
+        seq: u32,
+        record: DriverRecord,
+    },
+    MatchEnd {
         match_id: u32,
-        user_id: u32,
-        round: u16,
-        score: i32,
+    },
+    MatchManualRecovery {
+        id: u32,
+    },
+    MatchOpen {
+        match_id: u32,
+        open: bool,
+    },
+    MatchOverrideConfig {
+        id: u32,
+        config: ServerConfigV2,
+    },
+    MatchOverridePreConfig {
+        id: u32,
+        config: ServerConfigV2,
+    },
+    MatchReseed {
+        match_id: u32,
+        order: Vec<u16>,
+    },
+    MatchRestart {
+        match_id: u32,
     },
     MatchRoundPlayerSetPositionManual {
         match_id: u32,
@@ -829,11 +1032,126 @@ pub enum Reducer {
         round: u16,
         position: u16,
     },
-    RawServerAdd {
-        server_id: u32,
-        competition_id: u32,
+    MatchRoundPlayerSetScoreManual {
+        match_id: u32,
+        user_id: u32,
+        round: u16,
+        score: i32,
     },
-    RawServerRemove {
+    MatchServerRevoke {
+        match_id: u32,
+    },
+    MatchSetPreparation {
+        match_id: u32,
+    },
+    MatchSharedConfig {
+        match_id: u32,
+        config_id: u32,
+    },
+    MatchSharedPreConfig {
+        match_id: u32,
+        config_id: u32,
+    },
+    MatchTryStart {
+        match_id: u32,
+    },
+    MatchUiDataSet {
+        match_id: u32,
+        scope: UiDataScope,
+        key: String,
+        value: String,
+    },
+    MatchUiEvent {
+        account_id: String,
+        layer: String,
+        event: u32,
+        args: Vec<UiValue>,
+    },
+    MemberAdd {
+        competition_id: u32,
+        account_id: __sdk::Uuid,
+    },
+    MemberAssignPermission {
+        member_id: u32,
+        new_permissions: u64,
+    },
+    MemberRemove {
+        member_id: u32,
+    },
+    MigrationConnectionDataToV2,
+    MigrationCurrentMapRecords {
+        map_id: u32,
+    },
+    MigrationLeaderboardToV3,
+    MonitoringAcceptAvailable {
+        id: u32,
+    },
+    MonitoringConfigured {
+        id: u32,
+    },
+    MonitoringCreate {
+        name: String,
+        parent_id: u32,
+        position: Vec2,
+        as_template: bool,
+    },
+    MonitoringFinish {
+        id: u32,
+    },
+    MonitoringPause {
+        id: u32,
+    },
+    MonitoringScanNow {
+        id: u32,
+    },
+    MonitoringStart {
+        id: u32,
+    },
+    MonitoringTargetRemove {
+        id: u32,
+    },
+    MonitoringTargetUpdate {
+        id: u32,
+        limit: u32,
+        interval_seconds: u32,
+    },
+    MonitoringUnconfigure {
+        id: u32,
+    },
+    NodeDelete {
+        node: NodeHandle,
+    },
+    NodeNameEdit {
+        node: NodeHandle,
+        name: String,
+    },
+    OutputCreate {
+        name: String,
+        parent_id: u32,
+        position: Vec2,
+        with_template: u32,
+        as_template: bool,
+    },
+    PostEvent {
+        event: Event,
+    },
+    ProjectEditDates {
+        project_id: u32,
+        starting_at: __sdk::Timestamp,
+        ending_at: __sdk::Timestamp,
+    },
+    ProjectEditDescription {
+        project_id: u32,
+        description: String,
+    },
+    ProjectEditName {
+        project_id: u32,
+        name: String,
+    },
+    ProjectUpdateStatus {
+        project_id: u32,
+    },
+    RawServerAdd {
         server_id: u32,
         competition_id: u32,
     },
@@ -846,60 +1164,64 @@ pub enum Reducer {
         config_id: u32,
         config: ServerConfigV2,
     },
-    UnstableRawServerConfigUpdateMaps {
-        config_id: u32,
-        maps: Vec<String>,
+    RawServerDriverModes {
+        modes: Vec<String>,
     },
-    MatchDriverRecord {
-        session: u32,
-        seq: u32,
-        record: DriverRecord,
+    RawServerPlayerAdd {
+        account_id: __sdk::Uuid,
+        spectator: bool,
     },
-    MigrationConnectionDataToV2,
-    CompetitionConnectionDataUpdate {
-        connection_id: u32,
-        settings: Vec<LbSettingsV3>,
-        slot: u16,
+    RawServerRemove {
+        server_id: u32,
+        competition_id: u32,
+    },
+    RawServerVerify {
+        server_id: u32,
     },
     RegisterPlayer {
         registration_id: u32,
     },
-    UnregisterPlayer {
-        registration_id: u32,
+    RegistrationConfigured {
+        id: u32,
     },
-    UnstableManualRegisterOverridePlayers {
-        registration_id: u32,
-        players: Vec<String>,
-    },
-    CompetitionCreate {
-        name: String,
-        parent_id: u32,
-        position: Vec2,
-        with_template: u32,
-    },
-    ServerCreate {
+    RegistrationCreate {
         name: String,
         parent_id: u32,
         position: Vec2,
         with_template: u32,
         as_template: bool,
     },
-    ServerRemoveRawServer {
-        server_id: u32,
-    },
-    ServerAssignRawServer {
-        server_id: u32,
-        raw_server_id: u32,
-    },
-    ServerConfigured {
+    RegistrationEnd {
         id: u32,
     },
-    ServerConfiguring {
+    RegistrationSettingsUpdate {
+        id: u32,
+        settings: RegistrationSettings,
+    },
+    RegistrationStart {
         id: u32,
     },
-    ServerConfigOverride {
-        to: u32,
-        config: ServerConfigV2,
+    RoleAssignPermission {
+        role_id: u32,
+        new_permissions: u64,
+    },
+    RoleCreate {
+        competition_id: u32,
+        name: String,
+    },
+    RoleMemberAssign {
+        role_id: u32,
+        account_id: __sdk::Uuid,
+    },
+    RoleMemberRemove {
+        role_id: u32,
+        account_id: __sdk::Uuid,
+    },
+    RoleRemove {
+        role_id: u32,
+    },
+    ScheduleConfigured {
+        id: u32,
     },
     ScheduleCreate {
         name: String,
@@ -908,40 +1230,28 @@ pub enum Reducer {
         with_template: u32,
         as_template: bool,
     },
-    ScheduleConfigured {
+    ScheduleManualRun {
         id: u32,
     },
     ScheduleSettingsUpdate {
         id: u32,
         settings: ScheduleSettings,
     },
-    ScheduleManualRun {
+    ServerAssignRawServer {
+        server_id: u32,
+        raw_server_id: u32,
+    },
+    ServerConfigOverride {
+        to: u32,
+        config: ServerConfigV2,
+    },
+    ServerConfigured {
         id: u32,
     },
-    CreateProject {
-        name: String,
-        description: String,
-        kind: ProjectKind,
-        starting_at: __sdk::Timestamp,
-        ending_at: __sdk::Timestamp,
+    ServerConfiguring {
+        id: u32,
     },
-    ProjectEditName {
-        project_id: u32,
-        name: String,
-    },
-    ProjectEditDescription {
-        project_id: u32,
-        description: String,
-    },
-    ProjectEditDates {
-        project_id: u32,
-        starting_at: __sdk::Timestamp,
-        ending_at: __sdk::Timestamp,
-    },
-    ProjectUpdateStatus {
-        project_id: u32,
-    },
-    OutputCreate {
+    ServerCreate {
         name: String,
         parent_id: u32,
         position: Vec2,
@@ -956,88 +1266,10 @@ pub enum Reducer {
         call_id: u32,
         response: MethodResponse,
     },
-    MigrationLeaderboardToV3,
-    LeaderboardCreate {
-        name: String,
-        parent_id: u32,
-        position: Vec2,
-        with_template: u32,
-        as_template: bool,
-    },
-    LeaderboardConfigured {
-        id: u32,
-    },
-    LeaderboardUnconfigure {
-        id: u32,
-    },
-    LeaderboardSettingsUpdate {
-        id: u32,
-        settings: Vec<LbSettingsV3>,
-    },
-    MatchCreate {
-        name: String,
-        parent_id: u32,
-        position: Vec2,
-        with_template: u32,
-        as_template: bool,
-    },
-    MatchAssignServer {
-        to: u32,
+    ServerRemoveRawServer {
         server_id: u32,
     },
-    MatchServerRevoke {
-        match_id: u32,
-    },
-    MatchConfigured {
-        id: u32,
-    },
-    MatchManualRecovery {
-        id: u32,
-    },
-    MatchOverridePreConfig {
-        id: u32,
-        config: ServerConfigV2,
-    },
-    MatchOverrideConfig {
-        id: u32,
-        config: ServerConfigV2,
-    },
-    MatchSharedPreConfig {
-        match_id: u32,
-        config_id: u32,
-    },
-    MatchSharedConfig {
-        match_id: u32,
-        config_id: u32,
-    },
-    MatchSetPreparation {
-        match_id: u32,
-    },
-    MatchTryStart {
-        match_id: u32,
-    },
-    MatchRestart {
-        match_id: u32,
-    },
-    MatchEnd {
-        match_id: u32,
-    },
-    MatchOpen {
-        match_id: u32,
-        open: bool,
-    },
-    RawServerVerify {
-        server_id: u32,
-    },
-    MatchUiEvent {
-        account_id: String,
-        layer: String,
-        event: u32,
-        args: Vec<UiValue>,
-    },
-    MatchUiDataSet {
-        match_id: u32,
-        scope: UiDataScope,
+    SetEnvVar {
         key: String,
         value: String,
     },
@@ -1052,15 +1284,15 @@ pub enum Reducer {
         team_id: u32,
         user_id: u32,
     },
-    TeamInviteRevoke {
-        team_id: u32,
-        user_id: u32,
-    },
     TeamInviteAccept {
         team_id: u32,
     },
     TeamInviteDecline {
         team_id: u32,
+    },
+    TeamInviteRevoke {
+        team_id: u32,
+        user_id: u32,
     },
     TeamLeave {
         team_id: u32,
@@ -1074,109 +1306,20 @@ pub enum Reducer {
         user_id: u32,
         role: TeamRole,
     },
+    UnregisterPlayer {
+        registration_id: u32,
+    },
+    UnstableManualRegisterOverridePlayers {
+        registration_id: u32,
+        players: Vec<String>,
+    },
     UnstableMatchChatMessage {
         match_id: u32,
         message: String,
     },
-    CompetitionNodePositionUpdate {
-        node: NodeHandle,
-        position: Vec2,
-    },
-    CompetitionNodePositionsUpdate {
-        positions: Vec<NodePositionUpdate>,
-    },
-    PostEvent {
-        event: Event,
-    },
-    RegistrationCreate {
-        name: String,
-        parent_id: u32,
-        position: Vec2,
-        with_template: u32,
-        as_template: bool,
-    },
-    RegistrationSettingsUpdate {
-        id: u32,
-        settings: RegistrationSettings,
-    },
-    RegistrationConfigured {
-        id: u32,
-    },
-    RegistrationStart {
-        id: u32,
-    },
-    RegistrationEnd {
-        id: u32,
-    },
-    MemberAdd {
-        competition_id: u32,
-        account_id: __sdk::Uuid,
-    },
-    MemberRemove {
-        member_id: u32,
-    },
-    RoleCreate {
-        competition_id: u32,
-        name: String,
-    },
-    RoleRemove {
-        role_id: u32,
-    },
-    RoleMemberAssign {
-        role_id: u32,
-        account_id: __sdk::Uuid,
-    },
-    RoleMemberRemove {
-        role_id: u32,
-        account_id: __sdk::Uuid,
-    },
-    RoleAssignPermission {
-        role_id: u32,
-        new_permissions: u64,
-    },
-    MemberAssignPermission {
-        member_id: u32,
-        new_permissions: u64,
-    },
-    NodeNameEdit {
-        node: NodeHandle,
-        name: String,
-    },
-    NodeDelete {
-        node: NodeHandle,
-    },
-    InputCreate {
-        name: String,
-        parent_id: u32,
-        position: Vec2,
-        with_template: u32,
-        as_template: bool,
-    },
-    ManialinkCreate {
-        competition_id: u32,
-        name: String,
-        xml: String,
-        manifest: UiManifest,
-    },
-    ManialinkRevise {
-        manialink_id: u32,
-        xml: String,
-        manifest: UiManifest,
-    },
-    ManialinkRename {
-        manialink_id: u32,
-        name: String,
-    },
-    RawServerDriverModes {
-        modes: Vec<String>,
-    },
-    ConnectionActionUpdate {
-        connection_id: u32,
-        action: ConnectionAction,
-    },
-    SetEnvVar {
-        key: String,
-        value: String,
+    UnstableRawServerConfigUpdateMaps {
+        config_id: u32,
+        maps: Vec<String>,
     },
 }
 
@@ -1187,118 +1330,350 @@ impl __sdk::InModule for Reducer {
 impl __sdk::Reducer for Reducer {
     fn reducer_name(&self) -> &'static str {
         match self {
-            Reducer::RawServerPlayerAdd { .. } => "raw_server_player_add",
-            Reducer::MatchReseed { .. } => "match_reseed",
+            Reducer::CompetitionConnectionDataUpdate { .. } => "competition_connection_data_update",
+            Reducer::CompetitionCreate { .. } => "competition_create",
+            Reducer::CompetitionNadeoAccountRemove { .. } => "competition_nadeo_account_remove",
+            Reducer::CompetitionNodePositionUpdate { .. } => "competition_node_position_update",
+            Reducer::CompetitionNodePositionsUpdate { .. } => "competition_node_positions_update",
+            Reducer::ConnectionActionUpdate { .. } => "connection_action_update",
             Reducer::ConnectionConfigured { .. } => "connection_configured",
-            Reducer::ConnectionUnconfigure { .. } => "connection_unconfigure",
             Reducer::ConnectionDelete { .. } => "connection_delete",
-            Reducer::MatchRoundPlayerSetScoreManual { .. } => "match_round_player_set_score_manual",
+            Reducer::ConnectionUnconfigure { .. } => "connection_unconfigure",
+            Reducer::CreateProject { .. } => "create_project",
+            Reducer::InputCreate { .. } => "input_create",
+            Reducer::LeaderboardAcceptAvailable { .. } => "leaderboard_accept_available",
+            Reducer::LeaderboardConfigured { .. } => "leaderboard_configured",
+            Reducer::LeaderboardCreate { .. } => "leaderboard_create",
+            Reducer::LeaderboardFinish { .. } => "leaderboard_finish",
+            Reducer::LeaderboardManualCompletion { .. } => "leaderboard_manual_completion",
+            Reducer::LeaderboardSettingsUpdate { .. } => "leaderboard_settings_update",
+            Reducer::LeaderboardUnconfigure { .. } => "leaderboard_unconfigure",
+            Reducer::ManialinkCreate { .. } => "manialink_create",
+            Reducer::ManialinkRename { .. } => "manialink_rename",
+            Reducer::ManialinkRevise { .. } => "manialink_revise",
+            Reducer::MatchAssignServer { .. } => "match_assign_server",
+            Reducer::MatchConfigured { .. } => "match_configured",
+            Reducer::MatchCreate { .. } => "match_create",
+            Reducer::MatchDriverRecord { .. } => "match_driver_record",
+            Reducer::MatchEnd { .. } => "match_end",
+            Reducer::MatchManualRecovery { .. } => "match_manual_recovery",
+            Reducer::MatchOpen { .. } => "match_open",
+            Reducer::MatchOverrideConfig { .. } => "match_override_config",
+            Reducer::MatchOverridePreConfig { .. } => "match_override_pre_config",
+            Reducer::MatchReseed { .. } => "match_reseed",
+            Reducer::MatchRestart { .. } => "match_restart",
             Reducer::MatchRoundPlayerSetPositionManual { .. } => {
                 "match_round_player_set_position_manual"
             }
+            Reducer::MatchRoundPlayerSetScoreManual { .. } => "match_round_player_set_score_manual",
+            Reducer::MatchServerRevoke { .. } => "match_server_revoke",
+            Reducer::MatchSetPreparation { .. } => "match_set_preparation",
+            Reducer::MatchSharedConfig { .. } => "match_shared_config",
+            Reducer::MatchSharedPreConfig { .. } => "match_shared_pre_config",
+            Reducer::MatchTryStart { .. } => "match_try_start",
+            Reducer::MatchUiDataSet { .. } => "match_ui_data_set",
+            Reducer::MatchUiEvent { .. } => "match_ui_event",
+            Reducer::MemberAdd { .. } => "member_add",
+            Reducer::MemberAssignPermission { .. } => "member_assign_permission",
+            Reducer::MemberRemove { .. } => "member_remove",
+            Reducer::MigrationConnectionDataToV2 => "migration_connection_data_to_v2",
+            Reducer::MigrationCurrentMapRecords { .. } => "migration_current_map_records",
+            Reducer::MigrationLeaderboardToV3 => "migration_leaderboard_to_v3",
+            Reducer::MonitoringAcceptAvailable { .. } => "monitoring_accept_available",
+            Reducer::MonitoringConfigured { .. } => "monitoring_configured",
+            Reducer::MonitoringCreate { .. } => "monitoring_create",
+            Reducer::MonitoringFinish { .. } => "monitoring_finish",
+            Reducer::MonitoringPause { .. } => "monitoring_pause",
+            Reducer::MonitoringScanNow { .. } => "monitoring_scan_now",
+            Reducer::MonitoringStart { .. } => "monitoring_start",
+            Reducer::MonitoringTargetRemove { .. } => "monitoring_target_remove",
+            Reducer::MonitoringTargetUpdate { .. } => "monitoring_target_update",
+            Reducer::MonitoringUnconfigure { .. } => "monitoring_unconfigure",
+            Reducer::NodeDelete { .. } => "node_delete",
+            Reducer::NodeNameEdit { .. } => "node_name_edit",
+            Reducer::OutputCreate { .. } => "output_create",
+            Reducer::PostEvent { .. } => "post_event",
+            Reducer::ProjectEditDates { .. } => "project_edit_dates",
+            Reducer::ProjectEditDescription { .. } => "project_edit_description",
+            Reducer::ProjectEditName { .. } => "project_edit_name",
+            Reducer::ProjectUpdateStatus { .. } => "project_update_status",
             Reducer::RawServerAdd { .. } => "raw_server_add",
-            Reducer::RawServerRemove { .. } => "raw_server_remove",
             Reducer::RawServerConfigSharedNew { .. } => "raw_server_config_shared_new",
             Reducer::RawServerConfigSharedUpdate { .. } => "raw_server_config_shared_update",
-            Reducer::UnstableRawServerConfigUpdateMaps { .. } => {
-                "unstable_raw_server_config_update_maps"
-            }
-            Reducer::MatchDriverRecord { .. } => "match_driver_record",
-            Reducer::MigrationConnectionDataToV2 => "migration_connection_data_to_v2",
-            Reducer::CompetitionConnectionDataUpdate { .. } => "competition_connection_data_update",
+            Reducer::RawServerDriverModes { .. } => "raw_server_driver_modes",
+            Reducer::RawServerPlayerAdd { .. } => "raw_server_player_add",
+            Reducer::RawServerRemove { .. } => "raw_server_remove",
+            Reducer::RawServerVerify { .. } => "raw_server_verify",
             Reducer::RegisterPlayer { .. } => "register_player",
+            Reducer::RegistrationConfigured { .. } => "registration_configured",
+            Reducer::RegistrationCreate { .. } => "registration_create",
+            Reducer::RegistrationEnd { .. } => "registration_end",
+            Reducer::RegistrationSettingsUpdate { .. } => "registration_settings_update",
+            Reducer::RegistrationStart { .. } => "registration_start",
+            Reducer::RoleAssignPermission { .. } => "role_assign_permission",
+            Reducer::RoleCreate { .. } => "role_create",
+            Reducer::RoleMemberAssign { .. } => "role_member_assign",
+            Reducer::RoleMemberRemove { .. } => "role_member_remove",
+            Reducer::RoleRemove { .. } => "role_remove",
+            Reducer::ScheduleConfigured { .. } => "schedule_configured",
+            Reducer::ScheduleCreate { .. } => "schedule_create",
+            Reducer::ScheduleManualRun { .. } => "schedule_manual_run",
+            Reducer::ScheduleSettingsUpdate { .. } => "schedule_settings_update",
+            Reducer::ServerAssignRawServer { .. } => "server_assign_raw_server",
+            Reducer::ServerConfigOverride { .. } => "server_config_override",
+            Reducer::ServerConfigured { .. } => "server_configured",
+            Reducer::ServerConfiguring { .. } => "server_configuring",
+            Reducer::ServerCreate { .. } => "server_create",
+            Reducer::ServerMethodCall { .. } => "server_method_call",
+            Reducer::ServerMethodResponse { .. } => "server_method_response",
+            Reducer::ServerRemoveRawServer { .. } => "server_remove_raw_server",
+            Reducer::SetEnvVar { .. } => "set_env_var",
+            Reducer::TeamCreate { .. } => "team_create",
+            Reducer::TeamDelete { .. } => "team_delete",
+            Reducer::TeamInvite { .. } => "team_invite",
+            Reducer::TeamInviteAccept { .. } => "team_invite_accept",
+            Reducer::TeamInviteDecline { .. } => "team_invite_decline",
+            Reducer::TeamInviteRevoke { .. } => "team_invite_revoke",
+            Reducer::TeamLeave { .. } => "team_leave",
+            Reducer::TeamMemberRemove { .. } => "team_member_remove",
+            Reducer::TeamMemberRoleUpdate { .. } => "team_member_role_update",
             Reducer::UnregisterPlayer { .. } => "unregister_player",
             Reducer::UnstableManualRegisterOverridePlayers { .. } => {
                 "unstable_manual_register_override_players"
             }
-            Reducer::CompetitionCreate { .. } => "competition_create",
-            Reducer::ServerCreate { .. } => "server_create",
-            Reducer::ServerRemoveRawServer { .. } => "server_remove_raw_server",
-            Reducer::ServerAssignRawServer { .. } => "server_assign_raw_server",
-            Reducer::ServerConfigured { .. } => "server_configured",
-            Reducer::ServerConfiguring { .. } => "server_configuring",
-            Reducer::ServerConfigOverride { .. } => "server_config_override",
-            Reducer::ScheduleCreate { .. } => "schedule_create",
-            Reducer::ScheduleConfigured { .. } => "schedule_configured",
-            Reducer::ScheduleSettingsUpdate { .. } => "schedule_settings_update",
-            Reducer::ScheduleManualRun { .. } => "schedule_manual_run",
-            Reducer::CreateProject { .. } => "create_project",
-            Reducer::ProjectEditName { .. } => "project_edit_name",
-            Reducer::ProjectEditDescription { .. } => "project_edit_description",
-            Reducer::ProjectEditDates { .. } => "project_edit_dates",
-            Reducer::ProjectUpdateStatus { .. } => "project_update_status",
-            Reducer::OutputCreate { .. } => "output_create",
-            Reducer::ServerMethodCall { .. } => "server_method_call",
-            Reducer::ServerMethodResponse { .. } => "server_method_response",
-            Reducer::MigrationLeaderboardToV3 => "migration_leaderboard_to_v3",
-            Reducer::LeaderboardCreate { .. } => "leaderboard_create",
-            Reducer::LeaderboardConfigured { .. } => "leaderboard_configured",
-            Reducer::LeaderboardUnconfigure { .. } => "leaderboard_unconfigure",
-            Reducer::LeaderboardSettingsUpdate { .. } => "leaderboard_settings_update",
-            Reducer::MatchCreate { .. } => "match_create",
-            Reducer::MatchAssignServer { .. } => "match_assign_server",
-            Reducer::MatchServerRevoke { .. } => "match_server_revoke",
-            Reducer::MatchConfigured { .. } => "match_configured",
-            Reducer::MatchManualRecovery { .. } => "match_manual_recovery",
-            Reducer::MatchOverridePreConfig { .. } => "match_override_pre_config",
-            Reducer::MatchOverrideConfig { .. } => "match_override_config",
-            Reducer::MatchSharedPreConfig { .. } => "match_shared_pre_config",
-            Reducer::MatchSharedConfig { .. } => "match_shared_config",
-            Reducer::MatchSetPreparation { .. } => "match_set_preparation",
-            Reducer::MatchTryStart { .. } => "match_try_start",
-            Reducer::MatchRestart { .. } => "match_restart",
-            Reducer::MatchEnd { .. } => "match_end",
-            Reducer::MatchOpen { .. } => "match_open",
-            Reducer::RawServerVerify { .. } => "raw_server_verify",
-            Reducer::MatchUiEvent { .. } => "match_ui_event",
-            Reducer::MatchUiDataSet { .. } => "match_ui_data_set",
-            Reducer::TeamCreate { .. } => "team_create",
-            Reducer::TeamDelete { .. } => "team_delete",
-            Reducer::TeamInvite { .. } => "team_invite",
-            Reducer::TeamInviteRevoke { .. } => "team_invite_revoke",
-            Reducer::TeamInviteAccept { .. } => "team_invite_accept",
-            Reducer::TeamInviteDecline { .. } => "team_invite_decline",
-            Reducer::TeamLeave { .. } => "team_leave",
-            Reducer::TeamMemberRemove { .. } => "team_member_remove",
-            Reducer::TeamMemberRoleUpdate { .. } => "team_member_role_update",
             Reducer::UnstableMatchChatMessage { .. } => "unstable_match_chat_message",
-            Reducer::CompetitionNodePositionUpdate { .. } => "competition_node_position_update",
-            Reducer::CompetitionNodePositionsUpdate { .. } => "competition_node_positions_update",
-            Reducer::PostEvent { .. } => "post_event",
-            Reducer::RegistrationCreate { .. } => "registration_create",
-            Reducer::RegistrationSettingsUpdate { .. } => "registration_settings_update",
-            Reducer::RegistrationConfigured { .. } => "registration_configured",
-            Reducer::RegistrationStart { .. } => "registration_start",
-            Reducer::RegistrationEnd { .. } => "registration_end",
-            Reducer::MemberAdd { .. } => "member_add",
-            Reducer::MemberRemove { .. } => "member_remove",
-            Reducer::RoleCreate { .. } => "role_create",
-            Reducer::RoleRemove { .. } => "role_remove",
-            Reducer::RoleMemberAssign { .. } => "role_member_assign",
-            Reducer::RoleMemberRemove { .. } => "role_member_remove",
-            Reducer::RoleAssignPermission { .. } => "role_assign_permission",
-            Reducer::MemberAssignPermission { .. } => "member_assign_permission",
-            Reducer::NodeNameEdit { .. } => "node_name_edit",
-            Reducer::NodeDelete { .. } => "node_delete",
-            Reducer::InputCreate { .. } => "input_create",
-            Reducer::ManialinkCreate { .. } => "manialink_create",
-            Reducer::ManialinkRevise { .. } => "manialink_revise",
-            Reducer::ManialinkRename { .. } => "manialink_rename",
-            Reducer::RawServerDriverModes { .. } => "raw_server_driver_modes",
-            Reducer::ConnectionActionUpdate { .. } => "connection_action_update",
-            Reducer::SetEnvVar { .. } => "set_env_var",
+            Reducer::UnstableRawServerConfigUpdateMaps { .. } => {
+                "unstable_raw_server_config_update_maps"
+            }
             _ => unreachable!(),
         }
     }
     #[allow(clippy::clone_on_copy)]
     fn args_bsatn(&self) -> Result<Vec<u8>, __sats::bsatn::EncodeError> {
         match self {
-                        Reducer::RawServerPlayerAdd{
-                account_id,
-                spectator,
-}             => __sats::bsatn::to_vec(&raw_server_player_add_reducer::RawServerPlayerAddArgs {
-                account_id: account_id.clone(),
-                spectator: spectator.clone(),
+                        Reducer::CompetitionConnectionDataUpdate{
+                connection_id,
+                settings,
+                slot,
+}             => __sats::bsatn::to_vec(&competition_connection_data_update_reducer::CompetitionConnectionDataUpdateArgs {
+                connection_id: connection_id.clone(),
+                settings: settings.clone(),
+                slot: slot.clone(),
+}),
+            Reducer::CompetitionCreate{
+                name,
+                parent_id,
+                position,
+                with_template,
+}             => __sats::bsatn::to_vec(&competition_create_reducer::CompetitionCreateArgs {
+                name: name.clone(),
+                parent_id: parent_id.clone(),
+                position: position.clone(),
+                with_template: with_template.clone(),
+}),
+            Reducer::CompetitionNadeoAccountRemove{
+                competition_id,
+}             => __sats::bsatn::to_vec(&competition_nadeo_account_remove_reducer::CompetitionNadeoAccountRemoveArgs {
+                competition_id: competition_id.clone(),
+}),
+            Reducer::CompetitionNodePositionUpdate{
+                node,
+                position,
+}             => __sats::bsatn::to_vec(&competition_node_position_update_reducer::CompetitionNodePositionUpdateArgs {
+                node: node.clone(),
+                position: position.clone(),
+}),
+            Reducer::CompetitionNodePositionsUpdate{
+                positions,
+}             => __sats::bsatn::to_vec(&competition_node_positions_update_reducer::CompetitionNodePositionsUpdateArgs {
+                positions: positions.clone(),
+}),
+            Reducer::ConnectionActionUpdate{
+                connection_id,
+                action,
+}             => __sats::bsatn::to_vec(&connection_action_update_reducer::ConnectionActionUpdateArgs {
+                connection_id: connection_id.clone(),
+                action: action.clone(),
+}),
+            Reducer::ConnectionConfigured{
+                connection_id,
+}             => __sats::bsatn::to_vec(&connection_configured_reducer::ConnectionConfiguredArgs {
+                connection_id: connection_id.clone(),
+}),
+            Reducer::ConnectionDelete{
+                id,
+}             => __sats::bsatn::to_vec(&connection_delete_reducer::ConnectionDeleteArgs {
+                id: id.clone(),
+}),
+            Reducer::ConnectionUnconfigure{
+                connection_id,
+}             => __sats::bsatn::to_vec(&connection_unconfigure_reducer::ConnectionUnconfigureArgs {
+                connection_id: connection_id.clone(),
+}),
+            Reducer::CreateProject{
+                name,
+                description,
+                kind,
+                starting_at,
+                ending_at,
+}             => __sats::bsatn::to_vec(&create_project_reducer::CreateProjectArgs {
+                name: name.clone(),
+                description: description.clone(),
+                kind: kind.clone(),
+                starting_at: starting_at.clone(),
+                ending_at: ending_at.clone(),
+}),
+            Reducer::InputCreate{
+                name,
+                parent_id,
+                position,
+                with_template,
+                as_template,
+}             => __sats::bsatn::to_vec(&input_create_reducer::InputCreateArgs {
+                name: name.clone(),
+                parent_id: parent_id.clone(),
+                position: position.clone(),
+                with_template: with_template.clone(),
+                as_template: as_template.clone(),
+}),
+            Reducer::LeaderboardAcceptAvailable{
+                id,
+}             => __sats::bsatn::to_vec(&leaderboard_accept_available_reducer::LeaderboardAcceptAvailableArgs {
+                id: id.clone(),
+}),
+            Reducer::LeaderboardConfigured{
+                id,
+}             => __sats::bsatn::to_vec(&leaderboard_configured_reducer::LeaderboardConfiguredArgs {
+                id: id.clone(),
+}),
+            Reducer::LeaderboardCreate{
+                name,
+                parent_id,
+                position,
+                with_template,
+                as_template,
+}             => __sats::bsatn::to_vec(&leaderboard_create_reducer::LeaderboardCreateArgs {
+                name: name.clone(),
+                parent_id: parent_id.clone(),
+                position: position.clone(),
+                with_template: with_template.clone(),
+                as_template: as_template.clone(),
+}),
+            Reducer::LeaderboardFinish{
+                id,
+}             => __sats::bsatn::to_vec(&leaderboard_finish_reducer::LeaderboardFinishArgs {
+                id: id.clone(),
+}),
+            Reducer::LeaderboardManualCompletion{
+                id,
+                enabled,
+}             => __sats::bsatn::to_vec(&leaderboard_manual_completion_reducer::LeaderboardManualCompletionArgs {
+                id: id.clone(),
+                enabled: enabled.clone(),
+}),
+            Reducer::LeaderboardSettingsUpdate{
+                id,
+                settings,
+}             => __sats::bsatn::to_vec(&leaderboard_settings_update_reducer::LeaderboardSettingsUpdateArgs {
+                id: id.clone(),
+                settings: settings.clone(),
+}),
+            Reducer::LeaderboardUnconfigure{
+                id,
+}             => __sats::bsatn::to_vec(&leaderboard_unconfigure_reducer::LeaderboardUnconfigureArgs {
+                id: id.clone(),
+}),
+            Reducer::ManialinkCreate{
+                competition_id,
+                name,
+                xml,
+                manifest,
+}             => __sats::bsatn::to_vec(&manialink_create_reducer::ManialinkCreateArgs {
+                competition_id: competition_id.clone(),
+                name: name.clone(),
+                xml: xml.clone(),
+                manifest: manifest.clone(),
+}),
+            Reducer::ManialinkRename{
+                manialink_id,
+                name,
+}             => __sats::bsatn::to_vec(&manialink_rename_reducer::ManialinkRenameArgs {
+                manialink_id: manialink_id.clone(),
+                name: name.clone(),
+}),
+            Reducer::ManialinkRevise{
+                manialink_id,
+                xml,
+                manifest,
+}             => __sats::bsatn::to_vec(&manialink_revise_reducer::ManialinkReviseArgs {
+                manialink_id: manialink_id.clone(),
+                xml: xml.clone(),
+                manifest: manifest.clone(),
+}),
+            Reducer::MatchAssignServer{
+                to,
+                server_id,
+}             => __sats::bsatn::to_vec(&match_assign_server_reducer::MatchAssignServerArgs {
+                to: to.clone(),
+                server_id: server_id.clone(),
+}),
+            Reducer::MatchConfigured{
+                id,
+}             => __sats::bsatn::to_vec(&match_configured_reducer::MatchConfiguredArgs {
+                id: id.clone(),
+}),
+            Reducer::MatchCreate{
+                name,
+                parent_id,
+                position,
+                with_template,
+                as_template,
+}             => __sats::bsatn::to_vec(&match_create_reducer::MatchCreateArgs {
+                name: name.clone(),
+                parent_id: parent_id.clone(),
+                position: position.clone(),
+                with_template: with_template.clone(),
+                as_template: as_template.clone(),
+}),
+            Reducer::MatchDriverRecord{
+                session,
+                seq,
+                record,
+}             => __sats::bsatn::to_vec(&match_driver_record_reducer::MatchDriverRecordArgs {
+                session: session.clone(),
+                seq: seq.clone(),
+                record: record.clone(),
+}),
+            Reducer::MatchEnd{
+                match_id,
+}             => __sats::bsatn::to_vec(&match_end_reducer::MatchEndArgs {
+                match_id: match_id.clone(),
+}),
+            Reducer::MatchManualRecovery{
+                id,
+}             => __sats::bsatn::to_vec(&match_manual_recovery_reducer::MatchManualRecoveryArgs {
+                id: id.clone(),
+}),
+            Reducer::MatchOpen{
+                match_id,
+                open,
+}             => __sats::bsatn::to_vec(&match_open_reducer::MatchOpenArgs {
+                match_id: match_id.clone(),
+                open: open.clone(),
+}),
+            Reducer::MatchOverrideConfig{
+                id,
+                config,
+}             => __sats::bsatn::to_vec(&match_override_config_reducer::MatchOverrideConfigArgs {
+                id: id.clone(),
+                config: config.clone(),
+}),
+            Reducer::MatchOverridePreConfig{
+                id,
+                config,
+}             => __sats::bsatn::to_vec(&match_override_pre_config_reducer::MatchOverridePreConfigArgs {
+                id: id.clone(),
+                config: config.clone(),
 }),
             Reducer::MatchReseed{
                 match_id,
@@ -1307,31 +1682,10 @@ impl __sdk::Reducer for Reducer {
                 match_id: match_id.clone(),
                 order: order.clone(),
 }),
-            Reducer::ConnectionConfigured{
-                connection_id,
-}             => __sats::bsatn::to_vec(&connection_configured_reducer::ConnectionConfiguredArgs {
-                connection_id: connection_id.clone(),
-}),
-            Reducer::ConnectionUnconfigure{
-                connection_id,
-}             => __sats::bsatn::to_vec(&connection_unconfigure_reducer::ConnectionUnconfigureArgs {
-                connection_id: connection_id.clone(),
-}),
-            Reducer::ConnectionDelete{
-                id,
-}             => __sats::bsatn::to_vec(&connection_delete_reducer::ConnectionDeleteArgs {
-                id: id.clone(),
-}),
-            Reducer::MatchRoundPlayerSetScoreManual{
+            Reducer::MatchRestart{
                 match_id,
-                user_id,
-                round,
-                score,
-}             => __sats::bsatn::to_vec(&match_round_player_set_score_manual_reducer::MatchRoundPlayerSetScoreManualArgs {
+}             => __sats::bsatn::to_vec(&match_restart_reducer::MatchRestartArgs {
                 match_id: match_id.clone(),
-                user_id: user_id.clone(),
-                round: round.clone(),
-                score: score.clone(),
 }),
             Reducer::MatchRoundPlayerSetPositionManual{
                 match_id,
@@ -1344,17 +1698,218 @@ impl __sdk::Reducer for Reducer {
                 round: round.clone(),
                 position: position.clone(),
 }),
+            Reducer::MatchRoundPlayerSetScoreManual{
+                match_id,
+                user_id,
+                round,
+                score,
+}             => __sats::bsatn::to_vec(&match_round_player_set_score_manual_reducer::MatchRoundPlayerSetScoreManualArgs {
+                match_id: match_id.clone(),
+                user_id: user_id.clone(),
+                round: round.clone(),
+                score: score.clone(),
+}),
+            Reducer::MatchServerRevoke{
+                match_id,
+}             => __sats::bsatn::to_vec(&match_server_revoke_reducer::MatchServerRevokeArgs {
+                match_id: match_id.clone(),
+}),
+            Reducer::MatchSetPreparation{
+                match_id,
+}             => __sats::bsatn::to_vec(&match_set_preparation_reducer::MatchSetPreparationArgs {
+                match_id: match_id.clone(),
+}),
+            Reducer::MatchSharedConfig{
+                match_id,
+                config_id,
+}             => __sats::bsatn::to_vec(&match_shared_config_reducer::MatchSharedConfigArgs {
+                match_id: match_id.clone(),
+                config_id: config_id.clone(),
+}),
+            Reducer::MatchSharedPreConfig{
+                match_id,
+                config_id,
+}             => __sats::bsatn::to_vec(&match_shared_pre_config_reducer::MatchSharedPreConfigArgs {
+                match_id: match_id.clone(),
+                config_id: config_id.clone(),
+}),
+            Reducer::MatchTryStart{
+                match_id,
+}             => __sats::bsatn::to_vec(&match_try_start_reducer::MatchTryStartArgs {
+                match_id: match_id.clone(),
+}),
+            Reducer::MatchUiDataSet{
+                match_id,
+                scope,
+                key,
+                value,
+}             => __sats::bsatn::to_vec(&match_ui_data_set_reducer::MatchUiDataSetArgs {
+                match_id: match_id.clone(),
+                scope: scope.clone(),
+                key: key.clone(),
+                value: value.clone(),
+}),
+            Reducer::MatchUiEvent{
+                account_id,
+                layer,
+                event,
+                args,
+}             => __sats::bsatn::to_vec(&match_ui_event_reducer::MatchUiEventArgs {
+                account_id: account_id.clone(),
+                layer: layer.clone(),
+                event: event.clone(),
+                args: args.clone(),
+}),
+            Reducer::MemberAdd{
+                competition_id,
+                account_id,
+}             => __sats::bsatn::to_vec(&member_add_reducer::MemberAddArgs {
+                competition_id: competition_id.clone(),
+                account_id: account_id.clone(),
+}),
+            Reducer::MemberAssignPermission{
+                member_id,
+                new_permissions,
+}             => __sats::bsatn::to_vec(&member_assign_permission_reducer::MemberAssignPermissionArgs {
+                member_id: member_id.clone(),
+                new_permissions: new_permissions.clone(),
+}),
+            Reducer::MemberRemove{
+                member_id,
+}             => __sats::bsatn::to_vec(&member_remove_reducer::MemberRemoveArgs {
+                member_id: member_id.clone(),
+}),
+            Reducer::MigrationConnectionDataToV2 => __sats::bsatn::to_vec(&migration_connection_data_to_v_2_reducer::MigrationConnectionDataToV2Args {
+                }),
+Reducer::MigrationCurrentMapRecords{
+                map_id,
+}             => __sats::bsatn::to_vec(&migration_current_map_records_reducer::MigrationCurrentMapRecordsArgs {
+                map_id: map_id.clone(),
+}),
+            Reducer::MigrationLeaderboardToV3 => __sats::bsatn::to_vec(&migration_leaderboard_to_v_3_reducer::MigrationLeaderboardToV3Args {
+                }),
+Reducer::MonitoringAcceptAvailable{
+                id,
+}             => __sats::bsatn::to_vec(&monitoring_accept_available_reducer::MonitoringAcceptAvailableArgs {
+                id: id.clone(),
+}),
+            Reducer::MonitoringConfigured{
+                id,
+}             => __sats::bsatn::to_vec(&monitoring_configured_reducer::MonitoringConfiguredArgs {
+                id: id.clone(),
+}),
+            Reducer::MonitoringCreate{
+                name,
+                parent_id,
+                position,
+                as_template,
+}             => __sats::bsatn::to_vec(&monitoring_create_reducer::MonitoringCreateArgs {
+                name: name.clone(),
+                parent_id: parent_id.clone(),
+                position: position.clone(),
+                as_template: as_template.clone(),
+}),
+            Reducer::MonitoringFinish{
+                id,
+}             => __sats::bsatn::to_vec(&monitoring_finish_reducer::MonitoringFinishArgs {
+                id: id.clone(),
+}),
+            Reducer::MonitoringPause{
+                id,
+}             => __sats::bsatn::to_vec(&monitoring_pause_reducer::MonitoringPauseArgs {
+                id: id.clone(),
+}),
+            Reducer::MonitoringScanNow{
+                id,
+}             => __sats::bsatn::to_vec(&monitoring_scan_now_reducer::MonitoringScanNowArgs {
+                id: id.clone(),
+}),
+            Reducer::MonitoringStart{
+                id,
+}             => __sats::bsatn::to_vec(&monitoring_start_reducer::MonitoringStartArgs {
+                id: id.clone(),
+}),
+            Reducer::MonitoringTargetRemove{
+                id,
+}             => __sats::bsatn::to_vec(&monitoring_target_remove_reducer::MonitoringTargetRemoveArgs {
+                id: id.clone(),
+}),
+            Reducer::MonitoringTargetUpdate{
+                id,
+                limit,
+                interval_seconds,
+}             => __sats::bsatn::to_vec(&monitoring_target_update_reducer::MonitoringTargetUpdateArgs {
+                id: id.clone(),
+                limit: limit.clone(),
+                interval_seconds: interval_seconds.clone(),
+}),
+            Reducer::MonitoringUnconfigure{
+                id,
+}             => __sats::bsatn::to_vec(&monitoring_unconfigure_reducer::MonitoringUnconfigureArgs {
+                id: id.clone(),
+}),
+            Reducer::NodeDelete{
+                node,
+}             => __sats::bsatn::to_vec(&node_delete_reducer::NodeDeleteArgs {
+                node: node.clone(),
+}),
+            Reducer::NodeNameEdit{
+                node,
+                name,
+}             => __sats::bsatn::to_vec(&node_name_edit_reducer::NodeNameEditArgs {
+                node: node.clone(),
+                name: name.clone(),
+}),
+            Reducer::OutputCreate{
+                name,
+                parent_id,
+                position,
+                with_template,
+                as_template,
+}             => __sats::bsatn::to_vec(&output_create_reducer::OutputCreateArgs {
+                name: name.clone(),
+                parent_id: parent_id.clone(),
+                position: position.clone(),
+                with_template: with_template.clone(),
+                as_template: as_template.clone(),
+}),
+            Reducer::PostEvent{
+                event,
+}             => __sats::bsatn::to_vec(&post_event_reducer::PostEventArgs {
+                event: event.clone(),
+}),
+            Reducer::ProjectEditDates{
+                project_id,
+                starting_at,
+                ending_at,
+}             => __sats::bsatn::to_vec(&project_edit_dates_reducer::ProjectEditDatesArgs {
+                project_id: project_id.clone(),
+                starting_at: starting_at.clone(),
+                ending_at: ending_at.clone(),
+}),
+            Reducer::ProjectEditDescription{
+                project_id,
+                description,
+}             => __sats::bsatn::to_vec(&project_edit_description_reducer::ProjectEditDescriptionArgs {
+                project_id: project_id.clone(),
+                description: description.clone(),
+}),
+            Reducer::ProjectEditName{
+                project_id,
+                name,
+}             => __sats::bsatn::to_vec(&project_edit_name_reducer::ProjectEditNameArgs {
+                project_id: project_id.clone(),
+                name: name.clone(),
+}),
+            Reducer::ProjectUpdateStatus{
+                project_id,
+}             => __sats::bsatn::to_vec(&project_update_status_reducer::ProjectUpdateStatusArgs {
+                project_id: project_id.clone(),
+}),
             Reducer::RawServerAdd{
                 server_id,
                 competition_id,
 }             => __sats::bsatn::to_vec(&raw_server_add_reducer::RawServerAddArgs {
-                server_id: server_id.clone(),
-                competition_id: competition_id.clone(),
-}),
-            Reducer::RawServerRemove{
-                server_id,
-                competition_id,
-}             => __sats::bsatn::to_vec(&raw_server_remove_reducer::RawServerRemoveArgs {
                 server_id: server_id.clone(),
                 competition_id: competition_id.clone(),
 }),
@@ -1374,102 +1929,107 @@ impl __sdk::Reducer for Reducer {
                 config_id: config_id.clone(),
                 config: config.clone(),
 }),
-            Reducer::UnstableRawServerConfigUpdateMaps{
-                config_id,
-                maps,
-}             => __sats::bsatn::to_vec(&unstable_raw_server_config_update_maps_reducer::UnstableRawServerConfigUpdateMapsArgs {
-                config_id: config_id.clone(),
-                maps: maps.clone(),
+            Reducer::RawServerDriverModes{
+                modes,
+}             => __sats::bsatn::to_vec(&raw_server_driver_modes_reducer::RawServerDriverModesArgs {
+                modes: modes.clone(),
 }),
-            Reducer::MatchDriverRecord{
-                session,
-                seq,
-                record,
-}             => __sats::bsatn::to_vec(&match_driver_record_reducer::MatchDriverRecordArgs {
-                session: session.clone(),
-                seq: seq.clone(),
-                record: record.clone(),
+            Reducer::RawServerPlayerAdd{
+                account_id,
+                spectator,
+}             => __sats::bsatn::to_vec(&raw_server_player_add_reducer::RawServerPlayerAddArgs {
+                account_id: account_id.clone(),
+                spectator: spectator.clone(),
 }),
-            Reducer::MigrationConnectionDataToV2 => __sats::bsatn::to_vec(&migration_connection_data_to_v_2_reducer::MigrationConnectionDataToV2Args {
-                }),
-Reducer::CompetitionConnectionDataUpdate{
-                connection_id,
-                settings,
-                slot,
-}             => __sats::bsatn::to_vec(&competition_connection_data_update_reducer::CompetitionConnectionDataUpdateArgs {
-                connection_id: connection_id.clone(),
-                settings: settings.clone(),
-                slot: slot.clone(),
+            Reducer::RawServerRemove{
+                server_id,
+                competition_id,
+}             => __sats::bsatn::to_vec(&raw_server_remove_reducer::RawServerRemoveArgs {
+                server_id: server_id.clone(),
+                competition_id: competition_id.clone(),
+}),
+            Reducer::RawServerVerify{
+                server_id,
+}             => __sats::bsatn::to_vec(&raw_server_verify_reducer::RawServerVerifyArgs {
+                server_id: server_id.clone(),
 }),
             Reducer::RegisterPlayer{
                 registration_id,
 }             => __sats::bsatn::to_vec(&register_player_reducer::RegisterPlayerArgs {
                 registration_id: registration_id.clone(),
 }),
-            Reducer::UnregisterPlayer{
-                registration_id,
-}             => __sats::bsatn::to_vec(&unregister_player_reducer::UnregisterPlayerArgs {
-                registration_id: registration_id.clone(),
+            Reducer::RegistrationConfigured{
+                id,
+}             => __sats::bsatn::to_vec(&registration_configured_reducer::RegistrationConfiguredArgs {
+                id: id.clone(),
 }),
-            Reducer::UnstableManualRegisterOverridePlayers{
-                registration_id,
-                players,
-}             => __sats::bsatn::to_vec(&unstable_manual_register_override_players_reducer::UnstableManualRegisterOverridePlayersArgs {
-                registration_id: registration_id.clone(),
-                players: players.clone(),
-}),
-            Reducer::CompetitionCreate{
-                name,
-                parent_id,
-                position,
-                with_template,
-}             => __sats::bsatn::to_vec(&competition_create_reducer::CompetitionCreateArgs {
-                name: name.clone(),
-                parent_id: parent_id.clone(),
-                position: position.clone(),
-                with_template: with_template.clone(),
-}),
-            Reducer::ServerCreate{
+            Reducer::RegistrationCreate{
                 name,
                 parent_id,
                 position,
                 with_template,
                 as_template,
-}             => __sats::bsatn::to_vec(&server_create_reducer::ServerCreateArgs {
+}             => __sats::bsatn::to_vec(&registration_create_reducer::RegistrationCreateArgs {
                 name: name.clone(),
                 parent_id: parent_id.clone(),
                 position: position.clone(),
                 with_template: with_template.clone(),
                 as_template: as_template.clone(),
 }),
-            Reducer::ServerRemoveRawServer{
-                server_id,
-}             => __sats::bsatn::to_vec(&server_remove_raw_server_reducer::ServerRemoveRawServerArgs {
-                server_id: server_id.clone(),
-}),
-            Reducer::ServerAssignRawServer{
-                server_id,
-                raw_server_id,
-}             => __sats::bsatn::to_vec(&server_assign_raw_server_reducer::ServerAssignRawServerArgs {
-                server_id: server_id.clone(),
-                raw_server_id: raw_server_id.clone(),
-}),
-            Reducer::ServerConfigured{
+            Reducer::RegistrationEnd{
                 id,
-}             => __sats::bsatn::to_vec(&server_configured_reducer::ServerConfiguredArgs {
+}             => __sats::bsatn::to_vec(&registration_end_reducer::RegistrationEndArgs {
                 id: id.clone(),
 }),
-            Reducer::ServerConfiguring{
+            Reducer::RegistrationSettingsUpdate{
                 id,
-}             => __sats::bsatn::to_vec(&server_configuring_reducer::ServerConfiguringArgs {
+                settings,
+}             => __sats::bsatn::to_vec(&registration_settings_update_reducer::RegistrationSettingsUpdateArgs {
+                id: id.clone(),
+                settings: settings.clone(),
+}),
+            Reducer::RegistrationStart{
+                id,
+}             => __sats::bsatn::to_vec(&registration_start_reducer::RegistrationStartArgs {
                 id: id.clone(),
 }),
-            Reducer::ServerConfigOverride{
-                to,
-                config,
-}             => __sats::bsatn::to_vec(&server_config_override_reducer::ServerConfigOverrideArgs {
-                to: to.clone(),
-                config: config.clone(),
+            Reducer::RoleAssignPermission{
+                role_id,
+                new_permissions,
+}             => __sats::bsatn::to_vec(&role_assign_permission_reducer::RoleAssignPermissionArgs {
+                role_id: role_id.clone(),
+                new_permissions: new_permissions.clone(),
+}),
+            Reducer::RoleCreate{
+                competition_id,
+                name,
+}             => __sats::bsatn::to_vec(&role_create_reducer::RoleCreateArgs {
+                competition_id: competition_id.clone(),
+                name: name.clone(),
+}),
+            Reducer::RoleMemberAssign{
+                role_id,
+                account_id,
+}             => __sats::bsatn::to_vec(&role_member_assign_reducer::RoleMemberAssignArgs {
+                role_id: role_id.clone(),
+                account_id: account_id.clone(),
+}),
+            Reducer::RoleMemberRemove{
+                role_id,
+                account_id,
+}             => __sats::bsatn::to_vec(&role_member_remove_reducer::RoleMemberRemoveArgs {
+                role_id: role_id.clone(),
+                account_id: account_id.clone(),
+}),
+            Reducer::RoleRemove{
+                role_id,
+}             => __sats::bsatn::to_vec(&role_remove_reducer::RoleRemoveArgs {
+                role_id: role_id.clone(),
+}),
+            Reducer::ScheduleConfigured{
+                id,
+}             => __sats::bsatn::to_vec(&schedule_configured_reducer::ScheduleConfiguredArgs {
+                id: id.clone(),
 }),
             Reducer::ScheduleCreate{
                 name,
@@ -1484,9 +2044,9 @@ Reducer::CompetitionConnectionDataUpdate{
                 with_template: with_template.clone(),
                 as_template: as_template.clone(),
 }),
-            Reducer::ScheduleConfigured{
+            Reducer::ScheduleManualRun{
                 id,
-}             => __sats::bsatn::to_vec(&schedule_configured_reducer::ScheduleConfiguredArgs {
+}             => __sats::bsatn::to_vec(&schedule_manual_run_reducer::ScheduleManualRunArgs {
                 id: id.clone(),
 }),
             Reducer::ScheduleSettingsUpdate{
@@ -1496,59 +2056,37 @@ Reducer::CompetitionConnectionDataUpdate{
                 id: id.clone(),
                 settings: settings.clone(),
 }),
-            Reducer::ScheduleManualRun{
+            Reducer::ServerAssignRawServer{
+                server_id,
+                raw_server_id,
+}             => __sats::bsatn::to_vec(&server_assign_raw_server_reducer::ServerAssignRawServerArgs {
+                server_id: server_id.clone(),
+                raw_server_id: raw_server_id.clone(),
+}),
+            Reducer::ServerConfigOverride{
+                to,
+                config,
+}             => __sats::bsatn::to_vec(&server_config_override_reducer::ServerConfigOverrideArgs {
+                to: to.clone(),
+                config: config.clone(),
+}),
+            Reducer::ServerConfigured{
                 id,
-}             => __sats::bsatn::to_vec(&schedule_manual_run_reducer::ScheduleManualRunArgs {
+}             => __sats::bsatn::to_vec(&server_configured_reducer::ServerConfiguredArgs {
                 id: id.clone(),
 }),
-            Reducer::CreateProject{
-                name,
-                description,
-                kind,
-                starting_at,
-                ending_at,
-}             => __sats::bsatn::to_vec(&create_project_reducer::CreateProjectArgs {
-                name: name.clone(),
-                description: description.clone(),
-                kind: kind.clone(),
-                starting_at: starting_at.clone(),
-                ending_at: ending_at.clone(),
+            Reducer::ServerConfiguring{
+                id,
+}             => __sats::bsatn::to_vec(&server_configuring_reducer::ServerConfiguringArgs {
+                id: id.clone(),
 }),
-            Reducer::ProjectEditName{
-                project_id,
-                name,
-}             => __sats::bsatn::to_vec(&project_edit_name_reducer::ProjectEditNameArgs {
-                project_id: project_id.clone(),
-                name: name.clone(),
-}),
-            Reducer::ProjectEditDescription{
-                project_id,
-                description,
-}             => __sats::bsatn::to_vec(&project_edit_description_reducer::ProjectEditDescriptionArgs {
-                project_id: project_id.clone(),
-                description: description.clone(),
-}),
-            Reducer::ProjectEditDates{
-                project_id,
-                starting_at,
-                ending_at,
-}             => __sats::bsatn::to_vec(&project_edit_dates_reducer::ProjectEditDatesArgs {
-                project_id: project_id.clone(),
-                starting_at: starting_at.clone(),
-                ending_at: ending_at.clone(),
-}),
-            Reducer::ProjectUpdateStatus{
-                project_id,
-}             => __sats::bsatn::to_vec(&project_update_status_reducer::ProjectUpdateStatusArgs {
-                project_id: project_id.clone(),
-}),
-            Reducer::OutputCreate{
+            Reducer::ServerCreate{
                 name,
                 parent_id,
                 position,
                 with_template,
                 as_template,
-}             => __sats::bsatn::to_vec(&output_create_reducer::OutputCreateArgs {
+}             => __sats::bsatn::to_vec(&server_create_reducer::ServerCreateArgs {
                 name: name.clone(),
                 parent_id: parent_id.clone(),
                 position: position.clone(),
@@ -1569,152 +2107,15 @@ Reducer::CompetitionConnectionDataUpdate{
                 call_id: call_id.clone(),
                 response: response.clone(),
 }),
-            Reducer::MigrationLeaderboardToV3 => __sats::bsatn::to_vec(&migration_leaderboard_to_v_3_reducer::MigrationLeaderboardToV3Args {
-                }),
-Reducer::LeaderboardCreate{
-                name,
-                parent_id,
-                position,
-                with_template,
-                as_template,
-}             => __sats::bsatn::to_vec(&leaderboard_create_reducer::LeaderboardCreateArgs {
-                name: name.clone(),
-                parent_id: parent_id.clone(),
-                position: position.clone(),
-                with_template: with_template.clone(),
-                as_template: as_template.clone(),
-}),
-            Reducer::LeaderboardConfigured{
-                id,
-}             => __sats::bsatn::to_vec(&leaderboard_configured_reducer::LeaderboardConfiguredArgs {
-                id: id.clone(),
-}),
-            Reducer::LeaderboardUnconfigure{
-                id,
-}             => __sats::bsatn::to_vec(&leaderboard_unconfigure_reducer::LeaderboardUnconfigureArgs {
-                id: id.clone(),
-}),
-            Reducer::LeaderboardSettingsUpdate{
-                id,
-                settings,
-}             => __sats::bsatn::to_vec(&leaderboard_settings_update_reducer::LeaderboardSettingsUpdateArgs {
-                id: id.clone(),
-                settings: settings.clone(),
-}),
-            Reducer::MatchCreate{
-                name,
-                parent_id,
-                position,
-                with_template,
-                as_template,
-}             => __sats::bsatn::to_vec(&match_create_reducer::MatchCreateArgs {
-                name: name.clone(),
-                parent_id: parent_id.clone(),
-                position: position.clone(),
-                with_template: with_template.clone(),
-                as_template: as_template.clone(),
-}),
-            Reducer::MatchAssignServer{
-                to,
+            Reducer::ServerRemoveRawServer{
                 server_id,
-}             => __sats::bsatn::to_vec(&match_assign_server_reducer::MatchAssignServerArgs {
-                to: to.clone(),
+}             => __sats::bsatn::to_vec(&server_remove_raw_server_reducer::ServerRemoveRawServerArgs {
                 server_id: server_id.clone(),
 }),
-            Reducer::MatchServerRevoke{
-                match_id,
-}             => __sats::bsatn::to_vec(&match_server_revoke_reducer::MatchServerRevokeArgs {
-                match_id: match_id.clone(),
-}),
-            Reducer::MatchConfigured{
-                id,
-}             => __sats::bsatn::to_vec(&match_configured_reducer::MatchConfiguredArgs {
-                id: id.clone(),
-}),
-            Reducer::MatchManualRecovery{
-                id,
-}             => __sats::bsatn::to_vec(&match_manual_recovery_reducer::MatchManualRecoveryArgs {
-                id: id.clone(),
-}),
-            Reducer::MatchOverridePreConfig{
-                id,
-                config,
-}             => __sats::bsatn::to_vec(&match_override_pre_config_reducer::MatchOverridePreConfigArgs {
-                id: id.clone(),
-                config: config.clone(),
-}),
-            Reducer::MatchOverrideConfig{
-                id,
-                config,
-}             => __sats::bsatn::to_vec(&match_override_config_reducer::MatchOverrideConfigArgs {
-                id: id.clone(),
-                config: config.clone(),
-}),
-            Reducer::MatchSharedPreConfig{
-                match_id,
-                config_id,
-}             => __sats::bsatn::to_vec(&match_shared_pre_config_reducer::MatchSharedPreConfigArgs {
-                match_id: match_id.clone(),
-                config_id: config_id.clone(),
-}),
-            Reducer::MatchSharedConfig{
-                match_id,
-                config_id,
-}             => __sats::bsatn::to_vec(&match_shared_config_reducer::MatchSharedConfigArgs {
-                match_id: match_id.clone(),
-                config_id: config_id.clone(),
-}),
-            Reducer::MatchSetPreparation{
-                match_id,
-}             => __sats::bsatn::to_vec(&match_set_preparation_reducer::MatchSetPreparationArgs {
-                match_id: match_id.clone(),
-}),
-            Reducer::MatchTryStart{
-                match_id,
-}             => __sats::bsatn::to_vec(&match_try_start_reducer::MatchTryStartArgs {
-                match_id: match_id.clone(),
-}),
-            Reducer::MatchRestart{
-                match_id,
-}             => __sats::bsatn::to_vec(&match_restart_reducer::MatchRestartArgs {
-                match_id: match_id.clone(),
-}),
-            Reducer::MatchEnd{
-                match_id,
-}             => __sats::bsatn::to_vec(&match_end_reducer::MatchEndArgs {
-                match_id: match_id.clone(),
-}),
-            Reducer::MatchOpen{
-                match_id,
-                open,
-}             => __sats::bsatn::to_vec(&match_open_reducer::MatchOpenArgs {
-                match_id: match_id.clone(),
-                open: open.clone(),
-}),
-            Reducer::RawServerVerify{
-                server_id,
-}             => __sats::bsatn::to_vec(&raw_server_verify_reducer::RawServerVerifyArgs {
-                server_id: server_id.clone(),
-}),
-            Reducer::MatchUiEvent{
-                account_id,
-                layer,
-                event,
-                args,
-}             => __sats::bsatn::to_vec(&match_ui_event_reducer::MatchUiEventArgs {
-                account_id: account_id.clone(),
-                layer: layer.clone(),
-                event: event.clone(),
-                args: args.clone(),
-}),
-            Reducer::MatchUiDataSet{
-                match_id,
-                scope,
+            Reducer::SetEnvVar{
                 key,
                 value,
-}             => __sats::bsatn::to_vec(&match_ui_data_set_reducer::MatchUiDataSetArgs {
-                match_id: match_id.clone(),
-                scope: scope.clone(),
+}             => __sats::bsatn::to_vec(&set_env_var_reducer::SetEnvVarArgs {
                 key: key.clone(),
                 value: value.clone(),
 }),
@@ -1737,13 +2138,6 @@ Reducer::LeaderboardCreate{
                 team_id: team_id.clone(),
                 user_id: user_id.clone(),
 }),
-            Reducer::TeamInviteRevoke{
-                team_id,
-                user_id,
-}             => __sats::bsatn::to_vec(&team_invite_revoke_reducer::TeamInviteRevokeArgs {
-                team_id: team_id.clone(),
-                user_id: user_id.clone(),
-}),
             Reducer::TeamInviteAccept{
                 team_id,
 }             => __sats::bsatn::to_vec(&team_invite_accept_reducer::TeamInviteAcceptArgs {
@@ -1753,6 +2147,13 @@ Reducer::LeaderboardCreate{
                 team_id,
 }             => __sats::bsatn::to_vec(&team_invite_decline_reducer::TeamInviteDeclineArgs {
                 team_id: team_id.clone(),
+}),
+            Reducer::TeamInviteRevoke{
+                team_id,
+                user_id,
+}             => __sats::bsatn::to_vec(&team_invite_revoke_reducer::TeamInviteRevokeArgs {
+                team_id: team_id.clone(),
+                user_id: user_id.clone(),
 }),
             Reducer::TeamLeave{
                 team_id,
@@ -1775,6 +2176,18 @@ Reducer::LeaderboardCreate{
                 user_id: user_id.clone(),
                 role: role.clone(),
 }),
+            Reducer::UnregisterPlayer{
+                registration_id,
+}             => __sats::bsatn::to_vec(&unregister_player_reducer::UnregisterPlayerArgs {
+                registration_id: registration_id.clone(),
+}),
+            Reducer::UnstableManualRegisterOverridePlayers{
+                registration_id,
+                players,
+}             => __sats::bsatn::to_vec(&unstable_manual_register_override_players_reducer::UnstableManualRegisterOverridePlayersArgs {
+                registration_id: registration_id.clone(),
+                players: players.clone(),
+}),
             Reducer::UnstableMatchChatMessage{
                 match_id,
                 message,
@@ -1782,180 +2195,12 @@ Reducer::LeaderboardCreate{
                 match_id: match_id.clone(),
                 message: message.clone(),
 }),
-            Reducer::CompetitionNodePositionUpdate{
-                node,
-                position,
-}             => __sats::bsatn::to_vec(&competition_node_position_update_reducer::CompetitionNodePositionUpdateArgs {
-                node: node.clone(),
-                position: position.clone(),
-}),
-            Reducer::CompetitionNodePositionsUpdate{
-                positions,
-}             => __sats::bsatn::to_vec(&competition_node_positions_update_reducer::CompetitionNodePositionsUpdateArgs {
-                positions: positions.clone(),
-}),
-            Reducer::PostEvent{
-                event,
-}             => __sats::bsatn::to_vec(&post_event_reducer::PostEventArgs {
-                event: event.clone(),
-}),
-            Reducer::RegistrationCreate{
-                name,
-                parent_id,
-                position,
-                with_template,
-                as_template,
-}             => __sats::bsatn::to_vec(&registration_create_reducer::RegistrationCreateArgs {
-                name: name.clone(),
-                parent_id: parent_id.clone(),
-                position: position.clone(),
-                with_template: with_template.clone(),
-                as_template: as_template.clone(),
-}),
-            Reducer::RegistrationSettingsUpdate{
-                id,
-                settings,
-}             => __sats::bsatn::to_vec(&registration_settings_update_reducer::RegistrationSettingsUpdateArgs {
-                id: id.clone(),
-                settings: settings.clone(),
-}),
-            Reducer::RegistrationConfigured{
-                id,
-}             => __sats::bsatn::to_vec(&registration_configured_reducer::RegistrationConfiguredArgs {
-                id: id.clone(),
-}),
-            Reducer::RegistrationStart{
-                id,
-}             => __sats::bsatn::to_vec(&registration_start_reducer::RegistrationStartArgs {
-                id: id.clone(),
-}),
-            Reducer::RegistrationEnd{
-                id,
-}             => __sats::bsatn::to_vec(&registration_end_reducer::RegistrationEndArgs {
-                id: id.clone(),
-}),
-            Reducer::MemberAdd{
-                competition_id,
-                account_id,
-}             => __sats::bsatn::to_vec(&member_add_reducer::MemberAddArgs {
-                competition_id: competition_id.clone(),
-                account_id: account_id.clone(),
-}),
-            Reducer::MemberRemove{
-                member_id,
-}             => __sats::bsatn::to_vec(&member_remove_reducer::MemberRemoveArgs {
-                member_id: member_id.clone(),
-}),
-            Reducer::RoleCreate{
-                competition_id,
-                name,
-}             => __sats::bsatn::to_vec(&role_create_reducer::RoleCreateArgs {
-                competition_id: competition_id.clone(),
-                name: name.clone(),
-}),
-            Reducer::RoleRemove{
-                role_id,
-}             => __sats::bsatn::to_vec(&role_remove_reducer::RoleRemoveArgs {
-                role_id: role_id.clone(),
-}),
-            Reducer::RoleMemberAssign{
-                role_id,
-                account_id,
-}             => __sats::bsatn::to_vec(&role_member_assign_reducer::RoleMemberAssignArgs {
-                role_id: role_id.clone(),
-                account_id: account_id.clone(),
-}),
-            Reducer::RoleMemberRemove{
-                role_id,
-                account_id,
-}             => __sats::bsatn::to_vec(&role_member_remove_reducer::RoleMemberRemoveArgs {
-                role_id: role_id.clone(),
-                account_id: account_id.clone(),
-}),
-            Reducer::RoleAssignPermission{
-                role_id,
-                new_permissions,
-}             => __sats::bsatn::to_vec(&role_assign_permission_reducer::RoleAssignPermissionArgs {
-                role_id: role_id.clone(),
-                new_permissions: new_permissions.clone(),
-}),
-            Reducer::MemberAssignPermission{
-                member_id,
-                new_permissions,
-}             => __sats::bsatn::to_vec(&member_assign_permission_reducer::MemberAssignPermissionArgs {
-                member_id: member_id.clone(),
-                new_permissions: new_permissions.clone(),
-}),
-            Reducer::NodeNameEdit{
-                node,
-                name,
-}             => __sats::bsatn::to_vec(&node_name_edit_reducer::NodeNameEditArgs {
-                node: node.clone(),
-                name: name.clone(),
-}),
-            Reducer::NodeDelete{
-                node,
-}             => __sats::bsatn::to_vec(&node_delete_reducer::NodeDeleteArgs {
-                node: node.clone(),
-}),
-            Reducer::InputCreate{
-                name,
-                parent_id,
-                position,
-                with_template,
-                as_template,
-}             => __sats::bsatn::to_vec(&input_create_reducer::InputCreateArgs {
-                name: name.clone(),
-                parent_id: parent_id.clone(),
-                position: position.clone(),
-                with_template: with_template.clone(),
-                as_template: as_template.clone(),
-}),
-            Reducer::ManialinkCreate{
-                competition_id,
-                name,
-                xml,
-                manifest,
-}             => __sats::bsatn::to_vec(&manialink_create_reducer::ManialinkCreateArgs {
-                competition_id: competition_id.clone(),
-                name: name.clone(),
-                xml: xml.clone(),
-                manifest: manifest.clone(),
-}),
-            Reducer::ManialinkRevise{
-                manialink_id,
-                xml,
-                manifest,
-}             => __sats::bsatn::to_vec(&manialink_revise_reducer::ManialinkReviseArgs {
-                manialink_id: manialink_id.clone(),
-                xml: xml.clone(),
-                manifest: manifest.clone(),
-}),
-            Reducer::ManialinkRename{
-                manialink_id,
-                name,
-}             => __sats::bsatn::to_vec(&manialink_rename_reducer::ManialinkRenameArgs {
-                manialink_id: manialink_id.clone(),
-                name: name.clone(),
-}),
-            Reducer::RawServerDriverModes{
-                modes,
-}             => __sats::bsatn::to_vec(&raw_server_driver_modes_reducer::RawServerDriverModesArgs {
-                modes: modes.clone(),
-}),
-            Reducer::ConnectionActionUpdate{
-                connection_id,
-                action,
-}             => __sats::bsatn::to_vec(&connection_action_update_reducer::ConnectionActionUpdateArgs {
-                connection_id: connection_id.clone(),
-                action: action.clone(),
-}),
-            Reducer::SetEnvVar{
-                key,
-                value,
-}             => __sats::bsatn::to_vec(&set_env_var_reducer::SetEnvVarArgs {
-                key: key.clone(),
-                value: value.clone(),
+            Reducer::UnstableRawServerConfigUpdateMaps{
+                config_id,
+                maps,
+}             => __sats::bsatn::to_vec(&unstable_raw_server_config_update_maps_reducer::UnstableRawServerConfigUpdateMapsArgs {
+                config_id: config_id.clone(),
+                maps: maps.clone(),
 }),
             _ => unreachable!(),
 }
@@ -1972,11 +2217,14 @@ pub struct DbUpdate {
     competition_connections: __sdk::TableUpdate<CompetitionConnection>,
     competition_connections_data: __sdk::TableUpdate<ConnectionDataV2>,
     competition_inputs: __sdk::TableUpdate<InputV1>,
+    competition_leaderboard_completions: __sdk::TableUpdate<LeaderboardCompletionV1>,
     competition_leaderboards: __sdk::TableUpdate<LeaderboardV3>,
     competition_manialinks: __sdk::TableUpdate<CompetitionManialink>,
     competition_match_configs: __sdk::TableUpdate<RawServerConfigV2>,
     competition_matches: __sdk::TableUpdate<MatchV1>,
     competition_members: __sdk::TableUpdate<CompetitionMember>,
+    competition_monitorings: __sdk::TableUpdate<MonitoringV1>,
+    competition_nadeo_account: __sdk::TableUpdate<CompetitionNadeoAccountV1>,
     competition_node_positions: __sdk::TableUpdate<CompetitionNodePosition>,
     competition_node_start_failures: __sdk::TableUpdate<CompetitionNodeStartFailure>,
     competition_occupied_servers: __sdk::TableUpdate<CompetitionRawServer>,
@@ -1985,20 +2233,28 @@ pub struct DbUpdate {
     competition_registrations: __sdk::TableUpdate<Registration>,
     competition_role_members: __sdk::TableUpdate<CompetitionRoleMember>,
     competition_roles: __sdk::TableUpdate<CompetitionRole>,
+    competition_schedules: __sdk::TableUpdate<ScheduleV1>,
     competition_servers: __sdk::TableUpdate<ServerV1>,
     competition_shared_configs: __sdk::TableUpdate<RawServerConfigV2>,
     event_raw_server_method: __sdk::TableUpdate<EventRawServerMethod>,
     event_raw_server_state: __sdk::TableUpdate<EventRawServerState>,
     manialink_revisions: __sdk::TableUpdate<ManialinkRevision>,
+    map_leaderboard_at: __sdk::TableUpdate<MapRecordV1>,
+    map_player_records: __sdk::TableUpdate<MapRecordV1>,
+    map_record_history: __sdk::TableUpdate<MapRecordV1>,
+    map_records: __sdk::TableUpdate<MapRecordV1>,
+    map_scan_coverage: __sdk::TableUpdate<MapScanPageV1>,
     match_by_id: __sdk::TableUpdate<MatchV1>,
     match_chat: __sdk::TableUpdate<MatchChat>,
     match_driver_standings: __sdk::TableUpdate<MatchStanding>,
+    match_driver_state: __sdk::TableUpdate<MatchDriverStatus>,
     match_driver_team_standings: __sdk::TableUpdate<MatchTeamStanding>,
     match_entrants: __sdk::TableUpdate<MatchEntrant>,
     match_entrants_preview: __sdk::TableUpdate<MatchEntrant>,
     match_map: __sdk::TableUpdate<TabTmMap>,
     match_race_laps: __sdk::TableUpdate<MatchRaceLap>,
     match_state: __sdk::TableUpdate<MatchState>,
+    monitoring_targets: __sdk::TableUpdate<MonitoringTargetV1>,
     my_competition_permissions: __sdk::TableUpdate<MyCompetitionPermissions>,
     my_match_driver: __sdk::TableUpdate<MatchDriver>,
     my_match_teams: __sdk::TableUpdate<DriverTeam>,
@@ -2048,6 +2304,13 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "competition_inputs" => db_update
                     .competition_inputs
                     .append(competition_inputs_table::parse_table_update(table_update)?),
+                "competition_leaderboard_completions" => {
+                    db_update.competition_leaderboard_completions.append(
+                        competition_leaderboard_completions_table::parse_table_update(
+                            table_update,
+                        )?,
+                    )
+                }
                 "competition_leaderboards" => db_update.competition_leaderboards.append(
                     competition_leaderboards_table::parse_table_update(table_update)?,
                 ),
@@ -2063,6 +2326,12 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "competition_members" => db_update
                     .competition_members
                     .append(competition_members_table::parse_table_update(table_update)?),
+                "competition_monitorings" => db_update.competition_monitorings.append(
+                    competition_monitorings_table::parse_table_update(table_update)?,
+                ),
+                "competition_nadeo_account" => db_update.competition_nadeo_account.append(
+                    competition_nadeo_account_table::parse_table_update(table_update)?,
+                ),
                 "competition_node_positions" => db_update.competition_node_positions.append(
                     competition_node_positions_table::parse_table_update(table_update)?,
                 ),
@@ -2089,6 +2358,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "competition_roles" => db_update
                     .competition_roles
                     .append(competition_roles_table::parse_table_update(table_update)?),
+                "competition_schedules" => db_update.competition_schedules.append(
+                    competition_schedules_table::parse_table_update(table_update)?,
+                ),
                 "competition_servers" => db_update
                     .competition_servers
                     .append(competition_servers_table::parse_table_update(table_update)?),
@@ -2104,6 +2376,21 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "manialink_revisions" => db_update
                     .manialink_revisions
                     .append(manialink_revisions_table::parse_table_update(table_update)?),
+                "map_leaderboard_at" => db_update
+                    .map_leaderboard_at
+                    .append(map_leaderboard_at_table::parse_table_update(table_update)?),
+                "map_player_records" => db_update
+                    .map_player_records
+                    .append(map_player_records_table::parse_table_update(table_update)?),
+                "map_record_history" => db_update
+                    .map_record_history
+                    .append(map_record_history_table::parse_table_update(table_update)?),
+                "map_records" => db_update
+                    .map_records
+                    .append(map_records_table::parse_table_update(table_update)?),
+                "map_scan_coverage" => db_update
+                    .map_scan_coverage
+                    .append(map_scan_coverage_table::parse_table_update(table_update)?),
                 "match_by_id" => db_update
                     .match_by_id
                     .append(match_by_id_table::parse_table_update(table_update)?),
@@ -2113,6 +2400,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "match_driver_standings" => db_update.match_driver_standings.append(
                     match_driver_standings_table::parse_table_update(table_update)?,
                 ),
+                "match_driver_state" => db_update
+                    .match_driver_state
+                    .append(match_driver_state_table::parse_table_update(table_update)?),
                 "match_driver_team_standings" => db_update.match_driver_team_standings.append(
                     match_driver_team_standings_table::parse_table_update(table_update)?,
                 ),
@@ -2131,6 +2421,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "match_state" => db_update
                     .match_state
                     .append(match_state_table::parse_table_update(table_update)?),
+                "monitoring_targets" => db_update
+                    .monitoring_targets
+                    .append(monitoring_targets_table::parse_table_update(table_update)?),
                 "my_competition_permissions" => db_update.my_competition_permissions.append(
                     my_competition_permissions_table::parse_table_update(table_update)?,
                 ),
@@ -2251,6 +2544,11 @@ impl __sdk::DbUpdate for DbUpdate {
         );
         diff.competition_inputs =
             cache.apply_diff_to_table::<InputV1>("competition_inputs", &self.competition_inputs);
+        diff.competition_leaderboard_completions = cache
+            .apply_diff_to_table::<LeaderboardCompletionV1>(
+                "competition_leaderboard_completions",
+                &self.competition_leaderboard_completions,
+            );
         diff.competition_leaderboards = cache.apply_diff_to_table::<LeaderboardV3>(
             "competition_leaderboards",
             &self.competition_leaderboards,
@@ -2268,6 +2566,14 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.competition_members = cache.apply_diff_to_table::<CompetitionMember>(
             "competition_members",
             &self.competition_members,
+        );
+        diff.competition_monitorings = cache.apply_diff_to_table::<MonitoringV1>(
+            "competition_monitorings",
+            &self.competition_monitorings,
+        );
+        diff.competition_nadeo_account = cache.apply_diff_to_table::<CompetitionNadeoAccountV1>(
+            "competition_nadeo_account",
+            &self.competition_nadeo_account,
         );
         diff.competition_node_positions = cache.apply_diff_to_table::<CompetitionNodePosition>(
             "competition_node_positions",
@@ -2298,6 +2604,10 @@ impl __sdk::DbUpdate for DbUpdate {
         );
         diff.competition_roles = cache
             .apply_diff_to_table::<CompetitionRole>("competition_roles", &self.competition_roles);
+        diff.competition_schedules = cache.apply_diff_to_table::<ScheduleV1>(
+            "competition_schedules",
+            &self.competition_schedules,
+        );
         diff.competition_servers =
             cache.apply_diff_to_table::<ServerV1>("competition_servers", &self.competition_servers);
         diff.competition_shared_configs = cache.apply_diff_to_table::<RawServerConfigV2>(
@@ -2308,11 +2618,25 @@ impl __sdk::DbUpdate for DbUpdate {
             "manialink_revisions",
             &self.manialink_revisions,
         );
+        diff.map_leaderboard_at = cache
+            .apply_diff_to_table::<MapRecordV1>("map_leaderboard_at", &self.map_leaderboard_at);
+        diff.map_player_records = cache
+            .apply_diff_to_table::<MapRecordV1>("map_player_records", &self.map_player_records);
+        diff.map_record_history = cache
+            .apply_diff_to_table::<MapRecordV1>("map_record_history", &self.map_record_history);
+        diff.map_records =
+            cache.apply_diff_to_table::<MapRecordV1>("map_records", &self.map_records);
+        diff.map_scan_coverage = cache
+            .apply_diff_to_table::<MapScanPageV1>("map_scan_coverage", &self.map_scan_coverage);
         diff.match_by_id = cache.apply_diff_to_table::<MatchV1>("match_by_id", &self.match_by_id);
         diff.match_chat = cache.apply_diff_to_table::<MatchChat>("match_chat", &self.match_chat);
         diff.match_driver_standings = cache.apply_diff_to_table::<MatchStanding>(
             "match_driver_standings",
             &self.match_driver_standings,
+        );
+        diff.match_driver_state = cache.apply_diff_to_table::<MatchDriverStatus>(
+            "match_driver_state",
+            &self.match_driver_state,
         );
         diff.match_driver_team_standings = cache.apply_diff_to_table::<MatchTeamStanding>(
             "match_driver_team_standings",
@@ -2329,6 +2653,10 @@ impl __sdk::DbUpdate for DbUpdate {
             cache.apply_diff_to_table::<MatchRaceLap>("match_race_laps", &self.match_race_laps);
         diff.match_state =
             cache.apply_diff_to_table::<MatchState>("match_state", &self.match_state);
+        diff.monitoring_targets = cache.apply_diff_to_table::<MonitoringTargetV1>(
+            "monitoring_targets",
+            &self.monitoring_targets,
+        );
         diff.my_competition_permissions = cache.apply_diff_to_table::<MyCompetitionPermissions>(
             "my_competition_permissions",
             &self.my_competition_permissions,
@@ -2403,6 +2731,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "competition_inputs" => db_update
                     .competition_inputs
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "competition_leaderboard_completions" => db_update
+                    .competition_leaderboard_completions
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "competition_leaderboards" => db_update
                     .competition_leaderboards
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2417,6 +2748,12 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "competition_members" => db_update
                     .competition_members
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "competition_monitorings" => db_update
+                    .competition_monitorings
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "competition_nadeo_account" => db_update
+                    .competition_nadeo_account
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "competition_node_positions" => db_update
                     .competition_node_positions
@@ -2442,6 +2779,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "competition_roles" => db_update
                     .competition_roles
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "competition_schedules" => db_update
+                    .competition_schedules
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "competition_servers" => db_update
                     .competition_servers
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2457,6 +2797,21 @@ impl __sdk::DbUpdate for DbUpdate {
                 "manialink_revisions" => db_update
                     .manialink_revisions
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "map_leaderboard_at" => db_update
+                    .map_leaderboard_at
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "map_player_records" => db_update
+                    .map_player_records
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "map_record_history" => db_update
+                    .map_record_history
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "map_records" => db_update
+                    .map_records
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "map_scan_coverage" => db_update
+                    .map_scan_coverage
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "match_by_id" => db_update
                     .match_by_id
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2465,6 +2820,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "match_driver_standings" => db_update
                     .match_driver_standings
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "match_driver_state" => db_update
+                    .match_driver_state
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "match_driver_team_standings" => db_update
                     .match_driver_team_standings
@@ -2483,6 +2841,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "match_state" => db_update
                     .match_state
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "monitoring_targets" => db_update
+                    .monitoring_targets
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "my_competition_permissions" => db_update
                     .my_competition_permissions
@@ -2578,6 +2939,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "competition_inputs" => db_update
                     .competition_inputs
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "competition_leaderboard_completions" => db_update
+                    .competition_leaderboard_completions
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "competition_leaderboards" => db_update
                     .competition_leaderboards
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2592,6 +2956,12 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "competition_members" => db_update
                     .competition_members
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "competition_monitorings" => db_update
+                    .competition_monitorings
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "competition_nadeo_account" => db_update
+                    .competition_nadeo_account
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "competition_node_positions" => db_update
                     .competition_node_positions
@@ -2617,6 +2987,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "competition_roles" => db_update
                     .competition_roles
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "competition_schedules" => db_update
+                    .competition_schedules
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "competition_servers" => db_update
                     .competition_servers
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2632,6 +3005,21 @@ impl __sdk::DbUpdate for DbUpdate {
                 "manialink_revisions" => db_update
                     .manialink_revisions
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "map_leaderboard_at" => db_update
+                    .map_leaderboard_at
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "map_player_records" => db_update
+                    .map_player_records
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "map_record_history" => db_update
+                    .map_record_history
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "map_records" => db_update
+                    .map_records
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "map_scan_coverage" => db_update
+                    .map_scan_coverage
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "match_by_id" => db_update
                     .match_by_id
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2640,6 +3028,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "match_driver_standings" => db_update
                     .match_driver_standings
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "match_driver_state" => db_update
+                    .match_driver_state
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "match_driver_team_standings" => db_update
                     .match_driver_team_standings
@@ -2658,6 +3049,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "match_state" => db_update
                     .match_state
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "monitoring_targets" => db_update
+                    .monitoring_targets
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "my_competition_permissions" => db_update
                     .my_competition_permissions
@@ -2743,11 +3137,14 @@ pub struct AppliedDiff<'r> {
     competition_connections: __sdk::TableAppliedDiff<'r, CompetitionConnection>,
     competition_connections_data: __sdk::TableAppliedDiff<'r, ConnectionDataV2>,
     competition_inputs: __sdk::TableAppliedDiff<'r, InputV1>,
+    competition_leaderboard_completions: __sdk::TableAppliedDiff<'r, LeaderboardCompletionV1>,
     competition_leaderboards: __sdk::TableAppliedDiff<'r, LeaderboardV3>,
     competition_manialinks: __sdk::TableAppliedDiff<'r, CompetitionManialink>,
     competition_match_configs: __sdk::TableAppliedDiff<'r, RawServerConfigV2>,
     competition_matches: __sdk::TableAppliedDiff<'r, MatchV1>,
     competition_members: __sdk::TableAppliedDiff<'r, CompetitionMember>,
+    competition_monitorings: __sdk::TableAppliedDiff<'r, MonitoringV1>,
+    competition_nadeo_account: __sdk::TableAppliedDiff<'r, CompetitionNadeoAccountV1>,
     competition_node_positions: __sdk::TableAppliedDiff<'r, CompetitionNodePosition>,
     competition_node_start_failures: __sdk::TableAppliedDiff<'r, CompetitionNodeStartFailure>,
     competition_occupied_servers: __sdk::TableAppliedDiff<'r, CompetitionRawServer>,
@@ -2756,20 +3153,28 @@ pub struct AppliedDiff<'r> {
     competition_registrations: __sdk::TableAppliedDiff<'r, Registration>,
     competition_role_members: __sdk::TableAppliedDiff<'r, CompetitionRoleMember>,
     competition_roles: __sdk::TableAppliedDiff<'r, CompetitionRole>,
+    competition_schedules: __sdk::TableAppliedDiff<'r, ScheduleV1>,
     competition_servers: __sdk::TableAppliedDiff<'r, ServerV1>,
     competition_shared_configs: __sdk::TableAppliedDiff<'r, RawServerConfigV2>,
     event_raw_server_method: __sdk::TableAppliedDiff<'r, EventRawServerMethod>,
     event_raw_server_state: __sdk::TableAppliedDiff<'r, EventRawServerState>,
     manialink_revisions: __sdk::TableAppliedDiff<'r, ManialinkRevision>,
+    map_leaderboard_at: __sdk::TableAppliedDiff<'r, MapRecordV1>,
+    map_player_records: __sdk::TableAppliedDiff<'r, MapRecordV1>,
+    map_record_history: __sdk::TableAppliedDiff<'r, MapRecordV1>,
+    map_records: __sdk::TableAppliedDiff<'r, MapRecordV1>,
+    map_scan_coverage: __sdk::TableAppliedDiff<'r, MapScanPageV1>,
     match_by_id: __sdk::TableAppliedDiff<'r, MatchV1>,
     match_chat: __sdk::TableAppliedDiff<'r, MatchChat>,
     match_driver_standings: __sdk::TableAppliedDiff<'r, MatchStanding>,
+    match_driver_state: __sdk::TableAppliedDiff<'r, MatchDriverStatus>,
     match_driver_team_standings: __sdk::TableAppliedDiff<'r, MatchTeamStanding>,
     match_entrants: __sdk::TableAppliedDiff<'r, MatchEntrant>,
     match_entrants_preview: __sdk::TableAppliedDiff<'r, MatchEntrant>,
     match_map: __sdk::TableAppliedDiff<'r, TabTmMap>,
     match_race_laps: __sdk::TableAppliedDiff<'r, MatchRaceLap>,
     match_state: __sdk::TableAppliedDiff<'r, MatchState>,
+    monitoring_targets: __sdk::TableAppliedDiff<'r, MonitoringTargetV1>,
     my_competition_permissions: __sdk::TableAppliedDiff<'r, MyCompetitionPermissions>,
     my_match_driver: __sdk::TableAppliedDiff<'r, MatchDriver>,
     my_match_teams: __sdk::TableAppliedDiff<'r, DriverTeam>,
@@ -2834,6 +3239,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.competition_inputs,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<LeaderboardCompletionV1>(
+            "competition_leaderboard_completions",
+            &self.competition_leaderboard_completions,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<LeaderboardV3>(
             "competition_leaderboards",
             &self.competition_leaderboards,
@@ -2857,6 +3267,16 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<CompetitionMember>(
             "competition_members",
             &self.competition_members,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<MonitoringV1>(
+            "competition_monitorings",
+            &self.competition_monitorings,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<CompetitionNadeoAccountV1>(
+            "competition_nadeo_account",
+            &self.competition_nadeo_account,
             event,
         );
         callbacks.invoke_table_row_callbacks::<CompetitionNodePosition>(
@@ -2899,6 +3319,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.competition_roles,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<ScheduleV1>(
+            "competition_schedules",
+            &self.competition_schedules,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<ServerV1>(
             "competition_servers",
             &self.competition_servers,
@@ -2924,11 +3349,41 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.manialink_revisions,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<MapRecordV1>(
+            "map_leaderboard_at",
+            &self.map_leaderboard_at,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<MapRecordV1>(
+            "map_player_records",
+            &self.map_player_records,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<MapRecordV1>(
+            "map_record_history",
+            &self.map_record_history,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<MapRecordV1>(
+            "map_records",
+            &self.map_records,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<MapScanPageV1>(
+            "map_scan_coverage",
+            &self.map_scan_coverage,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<MatchV1>("match_by_id", &self.match_by_id, event);
         callbacks.invoke_table_row_callbacks::<MatchChat>("match_chat", &self.match_chat, event);
         callbacks.invoke_table_row_callbacks::<MatchStanding>(
             "match_driver_standings",
             &self.match_driver_standings,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<MatchDriverStatus>(
+            "match_driver_state",
+            &self.match_driver_state,
             event,
         );
         callbacks.invoke_table_row_callbacks::<MatchTeamStanding>(
@@ -2953,6 +3408,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<MatchState>("match_state", &self.match_state, event);
+        callbacks.invoke_table_row_callbacks::<MonitoringTargetV1>(
+            "monitoring_targets",
+            &self.monitoring_targets,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<MyCompetitionPermissions>(
             "my_competition_permissions",
             &self.my_competition_permissions,
@@ -3708,11 +4168,14 @@ impl __sdk::SpacetimeModule for RemoteModule {
         competition_connections_table::register_table(client_cache);
         competition_connections_data_table::register_table(client_cache);
         competition_inputs_table::register_table(client_cache);
+        competition_leaderboard_completions_table::register_table(client_cache);
         competition_leaderboards_table::register_table(client_cache);
         competition_manialinks_table::register_table(client_cache);
         competition_match_configs_table::register_table(client_cache);
         competition_matches_table::register_table(client_cache);
         competition_members_table::register_table(client_cache);
+        competition_monitorings_table::register_table(client_cache);
+        competition_nadeo_account_table::register_table(client_cache);
         competition_node_positions_table::register_table(client_cache);
         competition_node_start_failures_table::register_table(client_cache);
         competition_occupied_servers_table::register_table(client_cache);
@@ -3721,20 +4184,28 @@ impl __sdk::SpacetimeModule for RemoteModule {
         competition_registrations_table::register_table(client_cache);
         competition_role_members_table::register_table(client_cache);
         competition_roles_table::register_table(client_cache);
+        competition_schedules_table::register_table(client_cache);
         competition_servers_table::register_table(client_cache);
         competition_shared_configs_table::register_table(client_cache);
         event_raw_server_method_table::register_table(client_cache);
         event_raw_server_state_table::register_table(client_cache);
         manialink_revisions_table::register_table(client_cache);
+        map_leaderboard_at_table::register_table(client_cache);
+        map_player_records_table::register_table(client_cache);
+        map_record_history_table::register_table(client_cache);
+        map_records_table::register_table(client_cache);
+        map_scan_coverage_table::register_table(client_cache);
         match_by_id_table::register_table(client_cache);
         match_chat_table::register_table(client_cache);
         match_driver_standings_table::register_table(client_cache);
+        match_driver_state_table::register_table(client_cache);
         match_driver_team_standings_table::register_table(client_cache);
         match_entrants_table::register_table(client_cache);
         match_entrants_preview_table::register_table(client_cache);
         match_map_table::register_table(client_cache);
         match_race_laps_table::register_table(client_cache);
         match_state_table::register_table(client_cache);
+        monitoring_targets_table::register_table(client_cache);
         my_competition_permissions_table::register_table(client_cache);
         my_match_driver_table::register_table(client_cache);
         my_match_teams_table::register_table(client_cache);

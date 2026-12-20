@@ -34,6 +34,8 @@ pub enum LbSettingsV3 {
     MergeTeams(LbMergeSettingsV2),
 
     Script(LbScriptSettings),
+
+    AchievedSince(__sdk::Timestamp),
 }
 
 impl __sdk::InModule for LbSettingsV3 {

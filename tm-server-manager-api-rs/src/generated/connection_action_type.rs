@@ -13,6 +13,10 @@ pub enum ConnectionAction {
     MatchV1(ConnectionActionMatch),
 
     RegistrationV1(ConnectionActionRegistration),
+
+    FinishLeaderboard,
+
+    FinishMonitoring,
 }
 
 impl __sdk::InModule for ConnectionAction {

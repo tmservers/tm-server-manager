@@ -10,6 +10,16 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+// The tagged union or sum type for the algebraic type `Audience`.
+export const Audience = __t.enum("Audience", {
+  Everyone: __t.unit(),
+  Players: __t.unit(),
+  Spectators: __t.unit(),
+  Teams: __t.array(__t.u32()),
+  Accounts: __t.array(__t.string()),
+});
+export type Audience = __Infer<typeof Audience>;
+
 export const AutoInc = __t.object("AutoInc", {
   tableId: __t.u32(),
   currentId: __t.u32(),
@@ -21,6 +31,29 @@ export const BanArgs = __t.object("BanArgs", {
   message: __t.option(__t.string()),
 });
 export type BanArgs = __Infer<typeof BanArgs>;
+
+// The tagged union or sum type for the algebraic type `BuiltInManialink`.
+export const BuiltInManialink = __t.enum("BuiltInManialink", {
+  Standings: __t.unit(),
+  LiveStandings: __t.unit(),
+  MyStanding: __t.unit(),
+  ScoresTable: __t.unit(),
+  TeamStandings: __t.unit(),
+  TeamScoreHeader: __t.unit(),
+  ReadyCheck: __t.unit(),
+});
+export type BuiltInManialink = __Infer<typeof BuiltInManialink>;
+
+// The tagged union or sum type for the algebraic type `BuiltInMode`.
+export const BuiltInMode = __t.enum("BuiltInMode", {
+  RoundsV1: __t.unit(),
+  TimeAttackV1: __t.unit(),
+  ReverseCupV1: __t.unit(),
+  KnockoutV1: __t.unit(),
+  EnduranceV1: __t.unit(),
+  Tmwt2V2V1: __t.unit(),
+});
+export type BuiltInMode = __Infer<typeof BuiltInMode>;
 
 export const ChatSendServerMessageToUserArgs = __t.object("ChatSendServerMessageToUserArgs", {
   login: __t.string(),
@@ -81,6 +114,13 @@ export const CompetitionConnection = __t.object("CompetitionConnection", {
 });
 export type CompetitionConnection = __Infer<typeof CompetitionConnection>;
 
+export const CompetitionManialink = __t.object("CompetitionManialink", {
+  id: __t.u32(),
+  competitionId: __t.u32(),
+  name: __t.string(),
+});
+export type CompetitionManialink = __Infer<typeof CompetitionManialink>;
+
 export const CompetitionMember = __t.object("CompetitionMember", {
   permissions: __t.u64(),
   id: __t.u32(),
@@ -88,6 +128,26 @@ export const CompetitionMember = __t.object("CompetitionMember", {
   userId: __t.u32(),
 });
 export type CompetitionMember = __Infer<typeof CompetitionMember>;
+
+export const CompetitionNadeoAccountV1 = __t.object("CompetitionNadeoAccountV1", {
+  competitionId: __t.u32(),
+  login: __t.string(),
+  authenticatedAt: __t.timestamp(),
+  retryAt: __t.timestamp(),
+  error: __t.option(__t.string()),
+});
+export type CompetitionNadeoAccountV1 = __Infer<typeof CompetitionNadeoAccountV1>;
+
+export const CompetitionNadeoCredentialsV1 = __t.object("CompetitionNadeoCredentialsV1", {
+  competitionId: __t.u32(),
+  get core() {
+    return NadeoTokenPairV1;
+  },
+  get live() {
+    return NadeoTokenPairV1;
+  },
+});
+export type CompetitionNadeoCredentialsV1 = __Infer<typeof CompetitionNadeoCredentialsV1>;
 
 export const CompetitionNodePosition = __t.object("CompetitionNodePosition", {
   competitionId: __t.u32(),
@@ -99,6 +159,15 @@ export const CompetitionNodePosition = __t.object("CompetitionNodePosition", {
   },
 });
 export type CompetitionNodePosition = __Infer<typeof CompetitionNodePosition>;
+
+export const CompetitionNodeStartFailure = __t.object("CompetitionNodeStartFailure", {
+  get node() {
+    return NodeHandle;
+  },
+  error: __t.string(),
+  since: __t.timestamp(),
+});
+export type CompetitionNodeStartFailure = __Infer<typeof CompetitionNodeStartFailure>;
 
 export const CompetitionRawServer = __t.object("CompetitionRawServer", {
   serverId: __t.u32(),
@@ -147,6 +216,8 @@ export const ConnectionAction = __t.enum("ConnectionAction", {
   get RegistrationV1() {
     return ConnectionActionRegistration;
   },
+  FinishLeaderboard: __t.unit(),
+  FinishMonitoring: __t.unit(),
 });
 export type ConnectionAction = __Infer<typeof ConnectionAction>;
 
@@ -191,6 +262,16 @@ export const ConnectionDataOptionFirstOffsetN = __t.object("ConnectionDataOption
 });
 export type ConnectionDataOptionFirstOffsetN = __Infer<typeof ConnectionDataOptionFirstOffsetN>;
 
+export const ConnectionDataV2 = __t.object("ConnectionDataV2", {
+  competitionId: __t.u32(),
+  connectionId: __t.u32(),
+  slot: __t.u16(),
+  get settings() {
+    return __t.array(LbSettingsV3);
+  },
+});
+export type ConnectionDataV2 = __Infer<typeof ConnectionDataV2>;
+
 // The tagged union or sum type for the algebraic type `ConnectionError`.
 export const ConnectionError = __t.enum("ConnectionError", {
   NoParallel: __t.unit(),
@@ -206,6 +287,7 @@ export const ConnectionError = __t.enum("ConnectionError", {
   InvalidTargetNode: __t.unit(),
   InvalidOriginNode: __t.unit(),
   InvalidKind: __t.unit(),
+  Steps: __t.string(),
 });
 export type ConnectionError = __Infer<typeof ConnectionError>;
 
@@ -230,6 +312,219 @@ export const Custom = __t.object("Custom", {
   body: __t.string(),
 });
 export type Custom = __Infer<typeof Custom>;
+
+export const Driver = __t.object("Driver", {
+  get mode() {
+    return DriverMode;
+  },
+  settings: __t.string(),
+  decisionTimeout: __t.u32(),
+  get ui() {
+    return DriverUi;
+  },
+});
+export type Driver = __Infer<typeof Driver>;
+
+export const DriverHold = __t.object("DriverHold", {
+  session: __t.i32(),
+  seq: __t.u32(),
+  get section() {
+    return DriverSection;
+  },
+  forced: __t.bool(),
+});
+export type DriverHold = __Infer<typeof DriverHold>;
+
+// The tagged union or sum type for the algebraic type `DriverLabelTone`.
+export const DriverLabelTone = __t.enum("DriverLabelTone", {
+  Neutral: __t.unit(),
+  Positive: __t.unit(),
+  Negative: __t.unit(),
+});
+export type DriverLabelTone = __Infer<typeof DriverLabelTone>;
+
+// The tagged union or sum type for the algebraic type `DriverMode`.
+export const DriverMode = __t.enum("DriverMode", {
+  get BuiltIn() {
+    return BuiltInMode;
+  },
+});
+export type DriverMode = __Infer<typeof DriverMode>;
+
+export const DriverNetUiData = __t.object("DriverNetUiData", {
+  scope: __t.string(),
+  team: __t.u32(),
+  account: __t.string(),
+  keys: __t.array(__t.string()),
+  values: __t.array(__t.string()),
+});
+export type DriverNetUiData = __Infer<typeof DriverNetUiData>;
+
+export const DriverPlayerResult = __t.object("DriverPlayerResult", {
+  accountId: __t.string(),
+  points: __t.i32(),
+  position: __t.u32(),
+  time: __t.i32(),
+});
+export type DriverPlayerResult = __Infer<typeof DriverPlayerResult>;
+
+// The tagged union or sum type for the algebraic type `DriverRecord`.
+export const DriverRecord = __t.enum("DriverRecord", {
+  get Event() {
+    return Event;
+  },
+  get Player() {
+    return DriverRecordPlayer;
+  },
+  get Start() {
+    return DriverRecordStart;
+  },
+  get Checkpoint() {
+    return DriverRecordCheckpoint;
+  },
+  get LapEnd() {
+    return DriverRecordLapEnd;
+  },
+  get Finish() {
+    return DriverRecordLapEnd;
+  },
+  get Resync() {
+    return DriverRecordResync;
+  },
+  get Clock() {
+    return DriverRecordStart;
+  },
+  Respawn: __t.u32(),
+  GiveUp: __t.u32(),
+  Playlist: __t.array(__t.string()),
+  get Players() {
+    return __t.array(PlayerInfo);
+  },
+  Delivered: __t.unit(),
+  Resumed: __t.unit(),
+  Settings: __t.string(),
+  get Digest() {
+    return DriverRecordDigest;
+  },
+  get Teams() {
+    return __t.array(DriverTeam);
+  },
+  get UiAction() {
+    return DriverRecordUiAction;
+  },
+});
+export type DriverRecord = __Infer<typeof DriverRecord>;
+
+export const DriverRecordCheckpoint = __t.object("DriverRecordCheckpoint", {
+  player: __t.u32(),
+  raceTime: __t.u32(),
+  index: __t.u16(),
+});
+export type DriverRecordCheckpoint = __Infer<typeof DriverRecordCheckpoint>;
+
+export const DriverRecordDigest = __t.object("DriverRecordDigest", {
+  rounds: __t.u32(),
+  standings: __t.u64(),
+});
+export type DriverRecordDigest = __Infer<typeof DriverRecordDigest>;
+
+export const DriverRecordLapEnd = __t.object("DriverRecordLapEnd", {
+  player: __t.u32(),
+  raceTime: __t.u32(),
+  index: __t.u16(),
+  lapLength: __t.u16(),
+});
+export type DriverRecordLapEnd = __Infer<typeof DriverRecordLapEnd>;
+
+export const DriverRecordPlayer = __t.object("DriverRecordPlayer", {
+  player: __t.u32(),
+  accountId: __t.string(),
+});
+export type DriverRecordPlayer = __Infer<typeof DriverRecordPlayer>;
+
+export const DriverRecordResync = __t.object("DriverRecordResync", {
+  player: __t.u32(),
+  start: __t.u32(),
+  checkpoints: __t.array(__t.u32()),
+});
+export type DriverRecordResync = __Infer<typeof DriverRecordResync>;
+
+export const DriverRecordStart = __t.object("DriverRecordStart", {
+  player: __t.u32(),
+  time: __t.u32(),
+});
+export type DriverRecordStart = __Infer<typeof DriverRecordStart>;
+
+export const DriverRecordUiAction = __t.object("DriverRecordUiAction", {
+  player: __t.u32(),
+  layer: __t.string(),
+  event: __t.string(),
+  get args() {
+    return __t.array(UiValue);
+  },
+});
+export type DriverRecordUiAction = __Infer<typeof DriverRecordUiAction>;
+
+export const DriverRoundResult = __t.object("DriverRoundResult", {
+  get results() {
+    return __t.array(DriverPlayerResult);
+  },
+  get teams() {
+    return __t.array(DriverTeamResult);
+  },
+});
+export type DriverRoundResult = __Infer<typeof DriverRoundResult>;
+
+// The tagged union or sum type for the algebraic type `DriverSection`.
+export const DriverSection = __t.enum("DriverSection", {
+  MapStart: __t.unit(),
+  RoundEnd: __t.unit(),
+  MapEnd: __t.unit(),
+});
+export type DriverSection = __Infer<typeof DriverSection>;
+
+// The tagged union or sum type for the algebraic type `DriverStatus`.
+export const DriverStatus = __t.enum("DriverStatus", {
+  Playing: __t.unit(),
+  Eliminated: __t.unit(),
+  Spectator: __t.unit(),
+});
+export type DriverStatus = __Infer<typeof DriverStatus>;
+
+export const DriverTeam = __t.object("DriverTeam", {
+  teamId: __t.u32(),
+  name: __t.string(),
+  shortName: __t.string(),
+  logoUrl: __t.string(),
+  flagUrl: __t.string(),
+  players: __t.array(__t.string()),
+});
+export type DriverTeam = __Infer<typeof DriverTeam>;
+
+export const DriverTeamResult = __t.object("DriverTeamResult", {
+  teamId: __t.u32(),
+  points: __t.i32(),
+  position: __t.u32(),
+});
+export type DriverTeamResult = __Infer<typeof DriverTeamResult>;
+
+export const DriverUi = __t.object("DriverUi", {
+  get layers() {
+    return __t.array(UiLayer);
+  },
+  get modules() {
+    return __t.array(UiModuleVisibility);
+  },
+});
+export type DriverUi = __Infer<typeof DriverUi>;
+
+export const DriverUiEvent = __t.object("DriverUiEvent", {
+  layer: __t.string(),
+  accountId: __t.string(),
+  name: __t.string(),
+  data: __t.array(__t.string()),
+});
+export type DriverUiEvent = __Infer<typeof DriverUiEvent>;
 
 export const EndMapEnd = __t.object("EndMapEnd", {
   count: __t.u32(),
@@ -431,6 +726,15 @@ export const Event = __t.enum("Event", {
   get SkipOutro() {
     return SkipOutro;
   },
+  get DriverHold() {
+    return DriverHold;
+  },
+  get DriverRoundResult() {
+    return DriverRoundResult;
+  },
+  get DriverUiEvent() {
+    return DriverUiEvent;
+  },
 });
 export type Event = __Infer<typeof Event>;
 
@@ -498,6 +802,15 @@ export const KnockoutElimination = __t.object("KnockoutElimination", {
 });
 export type KnockoutElimination = __Infer<typeof KnockoutElimination>;
 
+// The tagged union or sum type for the algebraic type `LandmarkKind`.
+export const LandmarkKind = __t.enum("LandmarkKind", {
+  Start: __t.unit(),
+  Checkpoint: __t.unit(),
+  Finish: __t.unit(),
+  Multilap: __t.unit(),
+});
+export type LandmarkKind = __Infer<typeof LandmarkKind>;
+
 // The tagged union or sum type for the algebraic type `LapsNumber`.
 export const LapsNumber = __t.enum("LapsNumber", {
   Validation: __t.unit(),
@@ -515,23 +828,32 @@ export type LastChanceDnfMode = __Infer<typeof LastChanceDnfMode>;
 
 export const LbEntry = __t.object("LbEntry", {
   userId: __t.u32(),
-  position: __t.u16(),
+  teamId: __t.u32(),
+  position: __t.u32(),
+  timestamp: __t.option(__t.timestamp()),
   round: __t.u16(),
   mapId: __t.u32(),
   score: __t.i32(),
   time: __t.i32(),
   nodeId: __t.u32(),
   nodeVariant: __t.u8(),
-  get mode() {
-    return TmMode;
+  get kind() {
+    return LbEntryKind;
   },
-  teamId: __t.u32(),
 });
 export type LbEntry = __Infer<typeof LbEntry>;
+
+// The tagged union or sum type for the algebraic type `LbEntryKind`.
+export const LbEntryKind = __t.enum("LbEntryKind", {
+  Round: __t.unit(),
+  Standing: __t.unit(),
+});
+export type LbEntryKind = __Infer<typeof LbEntryKind>;
 
 // The tagged union or sum type for the algebraic type `LbFilterFallback`.
 export const LbFilterFallback = __t.enum("LbFilterFallback", {
   Worst: __t.unit(),
+  WorstV1: __t.unit(),
 });
 export type LbFilterFallback = __Infer<typeof LbFilterFallback>;
 
@@ -563,6 +885,31 @@ export const LbFilterSettings = __t.object("LbFilterSettings", {
   },
 });
 export type LbFilterSettings = __Infer<typeof LbFilterSettings>;
+
+export const LbFilterSettingsV2 = __t.object("LbFilterSettingsV2", {
+  get scope() {
+    return __t.array(LbKey);
+  },
+  get param() {
+    return LbParams;
+  },
+  get filter() {
+    return LbFilterIdent;
+  },
+  get fallback() {
+    return LbFilterFallback;
+  },
+});
+export type LbFilterSettingsV2 = __Infer<typeof LbFilterSettingsV2>;
+
+// The tagged union or sum type for the algebraic type `LbKey`.
+export const LbKey = __t.enum("LbKey", {
+  Origin: __t.unit(),
+  Map: __t.unit(),
+  Round: __t.unit(),
+  Team: __t.unit(),
+});
+export type LbKey = __Infer<typeof LbKey>;
 
 // The tagged union or sum type for the algebraic type `LbManipulationKind`.
 export const LbManipulationKind = __t.enum("LbManipulationKind", {
@@ -601,6 +948,16 @@ export const LbMergeSettings = __t.object("LbMergeSettings", {
 });
 export type LbMergeSettings = __Infer<typeof LbMergeSettings>;
 
+export const LbMergeSettingsV2 = __t.object("LbMergeSettingsV2", {
+  get action() {
+    return LbMergeAction;
+  },
+  get param() {
+    return LbParams;
+  },
+});
+export type LbMergeSettingsV2 = __Infer<typeof LbMergeSettingsV2>;
+
 // The tagged union or sum type for the algebraic type `LbParams`.
 export const LbParams = __t.enum("LbParams", {
   Score: __t.unit(),
@@ -622,6 +979,66 @@ export const LbRemapSettings = __t.object("LbRemapSettings", {
   manipulationValue: __t.i32(),
 });
 export type LbRemapSettings = __Infer<typeof LbRemapSettings>;
+
+export const LbRenumberSettings = __t.object("LbRenumberSettings", {
+  get scope() {
+    return __t.array(LbKey);
+  },
+});
+export type LbRenumberSettings = __Infer<typeof LbRenumberSettings>;
+
+// The tagged union or sum type for the algebraic type `LbScriptOutput`.
+export const LbScriptOutput = __t.enum("LbScriptOutput", {
+  Rounds: __t.unit(),
+  Standings: __t.unit(),
+  TeamStandings: __t.unit(),
+});
+export type LbScriptOutput = __Infer<typeof LbScriptOutput>;
+
+export const LbScriptSettings = __t.object("LbScriptSettings", {
+  source: __t.string(),
+  get output() {
+    return LbScriptOutput;
+  },
+});
+export type LbScriptSettings = __Infer<typeof LbScriptSettings>;
+
+export const LbSelectFirstOffsetN = __t.object("LbSelectFirstOffsetN", {
+  offset: __t.u16(),
+  take: __t.u16(),
+});
+export type LbSelectFirstOffsetN = __Infer<typeof LbSelectFirstOffsetN>;
+
+// The tagged union or sum type for the algebraic type `LbSelectPlaces`.
+export const LbSelectPlaces = __t.enum("LbSelectPlaces", {
+  FirstN: __t.u16(),
+  Custom: __t.array(__t.u16()),
+  get FirstOffsetN() {
+    return LbSelectFirstOffsetN;
+  },
+  FirstN32: __t.u32(),
+  Custom32: __t.array(__t.u32()),
+  get FirstOffsetN32() {
+    return LbSelectRangeV2;
+  },
+});
+export type LbSelectPlaces = __Infer<typeof LbSelectPlaces>;
+
+export const LbSelectRangeV2 = __t.object("LbSelectRangeV2", {
+  offset: __t.u32(),
+  take: __t.u32(),
+});
+export type LbSelectRangeV2 = __Infer<typeof LbSelectRangeV2>;
+
+export const LbSelectSettings = __t.object("LbSelectSettings", {
+  get scope() {
+    return __t.array(LbKey);
+  },
+  get places() {
+    return LbSelectPlaces;
+  },
+});
+export type LbSelectSettings = __Infer<typeof LbSelectSettings>;
 
 // The tagged union or sum type for the algebraic type `LbSettings`.
 export const LbSettings = __t.enum("LbSettings", {
@@ -648,6 +1065,73 @@ export const LbSettingsV2 = __t.enum("LbSettingsV2", {
   Finalize: __t.unit(),
 });
 export type LbSettingsV2 = __Infer<typeof LbSettingsV2>;
+
+// The tagged union or sum type for the algebraic type `LbSettingsV3`.
+export const LbSettingsV3 = __t.enum("LbSettingsV3", {
+  Match: __t.unit(),
+  get Merge() {
+    return LbMergeSettingsV2;
+  },
+  get Filter() {
+    return LbFilterSettingsV2;
+  },
+  get Remap() {
+    return LbRemapSettings;
+  },
+  get Select() {
+    return LbSelectSettings;
+  },
+  get Sort() {
+    return LbSortSettings;
+  },
+  get Renumber() {
+    return LbRenumberSettings;
+  },
+  MatchTeams: __t.unit(),
+  get MergeTeams() {
+    return LbMergeSettingsV2;
+  },
+  get Script() {
+    return LbScriptSettings;
+  },
+  AchievedSince: __t.timestamp(),
+});
+export type LbSettingsV3 = __Infer<typeof LbSettingsV3>;
+
+export const LbSortSettings = __t.object("LbSortSettings", {
+  get param() {
+    return LbParams;
+  },
+});
+export type LbSortSettings = __Infer<typeof LbSortSettings>;
+
+export const LeaderboardCompletionV1 = __t.object("LeaderboardCompletionV1", {
+  id: __t.u32(),
+  competitionId: __t.u32(),
+  cutoff: __t.option(__t.timestamp()),
+  requested: __t.option(__t.timestamp()),
+  finalizedAt: __t.option(__t.timestamp()),
+  get required() {
+    return __t.array(LeaderboardScanRequirementV1);
+  },
+  error: __t.option(__t.string()),
+});
+export type LeaderboardCompletionV1 = __Infer<typeof LeaderboardCompletionV1>;
+
+export const LeaderboardFinalResultV1 = __t.object("LeaderboardFinalResultV1", {
+  id: __t.u32(),
+  get entries() {
+    return __t.array(LbEntry);
+  },
+});
+export type LeaderboardFinalResultV1 = __Infer<typeof LeaderboardFinalResultV1>;
+
+export const LeaderboardScanRequirementV1 = __t.object("LeaderboardScanRequirementV1", {
+  monitoringId: __t.u32(),
+  mapId: __t.u32(),
+  limit: __t.u32(),
+});
+export type LeaderboardScanRequirementV1 = __Infer<typeof LeaderboardScanRequirementV1>;
 
 // The tagged union or sum type for the algebraic type `LeaderboardStatus`.
 export const LeaderboardStatus = __t.enum("LeaderboardStatus", {
@@ -684,6 +1168,20 @@ export const LeaderboardV2 = __t.object("LeaderboardV2", {
 });
 export type LeaderboardV2 = __Infer<typeof LeaderboardV2>;
 
+export const LeaderboardV3 = __t.object("LeaderboardV3", {
+  name: __t.string(),
+  get settings() {
+    return __t.array(LbSettingsV3);
+  },
+  id: __t.u32(),
+  parentId: __t.u32(),
+  template: __t.bool(),
+  get status() {
+    return LeaderboardStatus;
+  },
+});
+export type LeaderboardV3 = __Infer<typeof LeaderboardV3>;
+
 export const LoadingMapEnd = __t.object("LoadingMapEnd", {
   restarted: __t.bool(),
   time: __t.u32(),
@@ -698,6 +1196,26 @@ export const LoadingMapStart = __t.object("LoadingMapStart", {
   time: __t.u32(),
 });
 export type LoadingMapStart = __Infer<typeof LoadingMapStart>;
+
+// The tagged union or sum type for the algebraic type `Manialink`.
+export const Manialink = __t.enum("Manialink", {
+  get BuiltIn() {
+    return BuiltInManialink;
+  },
+  Custom: __t.u32(),
+});
+export type Manialink = __Infer<typeof Manialink>;
+
+export const ManialinkRevision = __t.object("ManialinkRevision", {
+  id: __t.u32(),
+  manialinkId: __t.u32(),
+  xml: __t.string(),
+  get manifest() {
+    return UiManifest;
+  },
+  createdAt: __t.timestamp(),
+});
+export type ManialinkRevision = __Infer<typeof ManialinkRevision>;
 
 export const Map = __t.object("Map", {
   uid: __t.string(),
@@ -725,12 +1243,99 @@ export const MapPoolConfig = __t.object("MapPoolConfig", {
 });
 export type MapPoolConfig = __Infer<typeof MapPoolConfig>;
 
+export const MapPosition = __t.object("MapPosition", {
+  x: __t.i32(),
+  y: __t.i32(),
+  z: __t.i32(),
+});
+export type MapPosition = __Infer<typeof MapPosition>;
+
+export const MapRecordV1 = __t.object("MapRecordV1", {
+  mapId: __t.u32(),
+  userId: __t.u32(),
+  timestamp: __t.timestamp(),
+  time: __t.u32(),
+});
+export type MapRecordV1 = __Infer<typeof MapRecordV1>;
+
+export const MapScanPageV1 = __t.object("MapScanPageV1", {
+  id: __t.u64(),
+  mapId: __t.u32(),
+  offset: __t.u32(),
+  intervalSeconds: __t.u32(),
+  lastSuccess: __t.option(__t.timestamp()),
+  lastStart: __t.option(__t.timestamp()),
+  claimed: __t.timestamp(),
+  count: __t.u32(),
+  next: __t.timestamp(),
+  failures: __t.u32(),
+  error: __t.option(__t.string()),
+  revision: __t.u64(),
+  leasedUntil: __t.timestamp(),
+});
+export type MapScanPageV1 = __Infer<typeof MapScanPageV1>;
+
+export const MapScanTickV1 = __t.object("MapScanTickV1", {
+  id: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type MapScanTickV1 = __Infer<typeof MapScanTickV1>;
+
 // The tagged union or sum type for the algebraic type `MapsPerMatch`.
 export const MapsPerMatch = __t.enum("MapsPerMatch", {
   One: __t.unit(),
   Maps: __t.u32(),
 });
 export type MapsPerMatch = __Infer<typeof MapsPerMatch>;
+
+// The tagged union or sum type for the algebraic type `MarkerAnchor`.
+export const MarkerAnchor = __t.enum("MarkerAnchor", {
+  get Players() {
+    return Audience;
+  },
+  get Landmarks() {
+    return LandmarkKind;
+  },
+  get Position() {
+    return MapPosition;
+  },
+});
+export type MarkerAnchor = __Infer<typeof MarkerAnchor>;
+
+export const MarkerBinding = __t.object("MarkerBinding", {
+  frameId: __t.string(),
+  get anchor() {
+    return MarkerAnchor;
+  },
+  get label() {
+    return __t.option(MarkerLabel);
+  },
+  hideOnSelf: __t.bool(),
+  maxDistance: __t.option(__t.u16()),
+  get visibility() {
+    return MarkerVisibility;
+  },
+});
+export type MarkerBinding = __Infer<typeof MarkerBinding>;
+
+// The tagged union or sum type for the algebraic type `MarkerLabel`.
+export const MarkerLabel = __t.enum("MarkerLabel", {
+  Name: __t.unit(),
+  ClubTag: __t.unit(),
+  Position: __t.unit(),
+  Score: __t.unit(),
+  TeamShortName: __t.unit(),
+});
+export type MarkerLabel = __Infer<typeof MarkerLabel>;
+
+// The tagged union or sum type for the algebraic type `MarkerVisibility`.
+export const MarkerVisibility = __t.enum("MarkerVisibility", {
+  Always: __t.unit(),
+  WhenInFrustum: __t.unit(),
+  WhenVisible: __t.unit(),
+  WhenInMiddleOfScreen: __t.unit(),
+});
+export type MarkerVisibility = __Infer<typeof MarkerVisibility>;
 
 export const MatchChat = __t.object("MatchChat", {
   message: __t.string(),
@@ -743,6 +1348,47 @@ export const MatchChat = __t.object("MatchChat", {
 });
 export type MatchChat = __Infer<typeof MatchChat>;
 
+export const MatchDriver = __t.object("MatchDriver", {
+  matchId: __t.u32(),
+  get mode() {
+    return DriverMode;
+  },
+  settings: __t.string(),
+  session: __t.u32(),
+  lastSeq: __t.u32(),
+  get state() {
+    return MatchDriverState;
+  },
+});
+export type MatchDriver = __Infer<typeof MatchDriver>;
+
+// The tagged union or sum type for the algebraic type `MatchDriverState`.
+export const MatchDriverState = __t.enum("MatchDriverState", {
+  Running: __t.unit(),
+  Diverged: __t.u32(),
+  Faulted: __t.string(),
+});
+export type MatchDriverState = __Infer<typeof MatchDriverState>;
+
+export const MatchDriverStatus = __t.object("MatchDriverStatus", {
+  matchId: __t.u32(),
+  get mode() {
+    return DriverMode;
+  },
+  get state() {
+    return MatchDriverState;
+  },
+});
+export type MatchDriverStatus = __Infer<typeof MatchDriverStatus>;
+
+export const MatchEntrant = __t.object("MatchEntrant", {
+  matchId: __t.u32(),
+  userId: __t.u32(),
+  teamId: __t.u32(),
+  seed: __t.u16(),
+});
+export type MatchEntrant = __Infer<typeof MatchEntrant>;
+
 export const MatchEvent = __t.object("MatchEvent", {
   get event() {
     return Event;
@@ -752,6 +1398,20 @@ export const MatchEvent = __t.object("MatchEvent", {
 });
 export type MatchEvent = __Infer<typeof MatchEvent>;
 
+export const MatchRaceLap = __t.object("MatchRaceLap", {
+  id: __t.u64(),
+  matchId: __t.u32(),
+  round: __t.u16(),
+  userId: __t.u32(),
+  race: __t.u16(),
+  lap: __t.u16(),
+  checkpoints: __t.array(__t.u32()),
+  finished: __t.bool(),
+  respawns: __t.u16(),
+  gaveUp: __t.bool(),
+});
+export type MatchRaceLap = __Infer<typeof MatchRaceLap>;
+
 export const MatchRoundPlayer = __t.object("MatchRoundPlayer", {
   id: __t.u32(),
   userId: __t.u32(),
@@ -760,6 +1420,8 @@ export const MatchRoundPlayer = __t.object("MatchRoundPlayer", {
   points: __t.i32(),
   round: __t.u16(),
   position: __t.u16(),
+  mapId: __t.u32(),
+  raceRound: __t.u16(),
 });
 export type MatchRoundPlayer = __Infer<typeof MatchRoundPlayer>;
 
@@ -791,6 +1453,23 @@ export const MatchRoundReplayTime = __t.object("MatchRoundReplayTime", {
 });
 export type MatchRoundReplayTime = __Infer<typeof MatchRoundReplayTime>;
 
+export const MatchStanding = __t.object("MatchStanding", {
+  id: __t.u64(),
+  matchId: __t.u32(),
+  userId: __t.u32(),
+  position: __t.u32(),
+  score: __t.i32(),
+  time: __t.i32(),
+  get status() {
+    return DriverStatus;
+  },
+  label: __t.string(),
+  get labelTone() {
+    return DriverLabelTone;
+  },
+});
+export type MatchStanding = __Infer<typeof MatchStanding>;
+
 export const MatchState = __t.object("MatchState", {
   matchId: __t.u32(),
   mapId: __t.u32(),
@@ -805,8 +1484,28 @@ export const MatchState = __t.object("MatchState", {
   get mode() {
     return TmMode;
   },
+  roundRunning: __t.bool(),
 });
 export type MatchState = __Infer<typeof MatchState>;
+
+export const MatchStateHistory = __t.object("MatchStateHistory", {
+  matchId: __t.u32(),
+  at: __t.timestamp(),
+  mapId: __t.u32(),
+  restarted: __t.u16(),
+  round: __t.u16(),
+  warmup: __t.u16(),
+  isWarmup: __t.bool(),
+  paused: __t.bool(),
+  get status() {
+    return MatchStatus;
+  },
+  get mode() {
+    return TmMode;
+  },
+  roundRunning: __t.bool(),
+});
+export type MatchStateHistory = __Infer<typeof MatchStateHistory>;
 
 // The tagged union or sum type for the algebraic type `MatchStatus`.
 export const MatchStatus = __t.enum("MatchStatus", {
@@ -821,6 +1520,31 @@ export const MatchStatus = __t.enum("MatchStatus", {
   LiveComitted: __t.unit(),
 });
 export type MatchStatus = __Infer<typeof MatchStatus>;
+
+export const MatchTeamStanding = __t.object("MatchTeamStanding", {
+  id: __t.u64(),
+  matchId: __t.u32(),
+  teamId: __t.u32(),
+  position: __t.u32(),
+  score: __t.i32(),
+  mapScore: __t.i32(),
+  label: __t.string(),
+  get labelTone() {
+    return DriverLabelTone;
+  },
+});
+export type MatchTeamStanding = __Infer<typeof MatchTeamStanding>;
+
+export const MatchUiData = __t.object("MatchUiData", {
+  id: __t.u64(),
+  matchId: __t.u32(),
+  get scope() {
+    return UiDataScope;
+  },
+  key: __t.u32(),
+  value: __t.string(),
+});
+export type MatchUiData = __Infer<typeof MatchUiData>;
 
 export const MatchV1 = __t.object("MatchV1", {
   name: __t.string(),
@@ -915,14 +1639,68 @@ export const ModeSettingsV2 = __t.enum("ModeSettingsV2", {
   get Knockout() {
     return Knockout;
   },
+  get Driver() {
+    return Driver;
+  },
 });
 export type ModeSettingsV2 = __Infer<typeof ModeSettingsV2>;
+
+export const MonitoringFinalResultV1 = __t.object("MonitoringFinalResultV1", {
+  id: __t.u32(),
+  get entries() {
+    return __t.array(LbEntry);
+  },
+});
+export type MonitoringFinalResultV1 = __Infer<typeof MonitoringFinalResultV1>;
+
+export const MonitoringPendingScanV1 = __t.object("MonitoringPendingScanV1", {
+  id: __t.u32(),
+  requested: __t.timestamp(),
+});
+export type MonitoringPendingScanV1 = __Infer<typeof MonitoringPendingScanV1>;
+
+// The tagged union or sum type for the algebraic type `MonitoringStatus`.
+export const MonitoringStatus = __t.enum("MonitoringStatus", {
+  Configuring: __t.unit(),
+  Configured: __t.unit(),
+  Running: __t.unit(),
+  Paused: __t.unit(),
+  Finalizing: __t.timestamp(),
+  Finished: __t.timestamp(),
+});
+export type MonitoringStatus = __Infer<typeof MonitoringStatus>;
+
+export const MonitoringTargetV1 = __t.object("MonitoringTargetV1", {
+  id: __t.u32(),
+  monitoringId: __t.u32(),
+  mapId: __t.u32(),
+  limit: __t.u32(),
+  intervalSeconds: __t.u32(),
+});
+export type MonitoringTargetV1 = __Infer<typeof MonitoringTargetV1>;
+
+export const MonitoringV1 = __t.object("MonitoringV1", {
+  id: __t.u32(),
+  parentId: __t.u32(),
+  name: __t.string(),
+  isTemplate: __t.bool(),
+  get status() {
+    return MonitoringStatus;
+  },
+});
+export type MonitoringV1 = __Infer<typeof MonitoringV1>;
 
 export const MyCompetitionPermissions = __t.object("MyCompetitionPermissions", {
   competitionId: __t.u32(),
   permissions: __t.u64(),
 });
 export type MyCompetitionPermissions = __Infer<typeof MyCompetitionPermissions>;
+
+export const NadeoTokenPairV1 = __t.object("NadeoTokenPairV1", {
+  accessToken: __t.string(),
+  refreshToken: __t.string(),
+});
+export type NadeoTokenPairV1 = __Infer<typeof NadeoTokenPairV1>;
 
 // The tagged union or sum type for the algebraic type `NodeHandle`.
 export const NodeHandle = __t.enum("NodeHandle", {
@@ -934,6 +1712,7 @@ export const NodeHandle = __t.enum("NodeHandle", {
   OutputV1: __t.u32(),
   RegistrationV1: __t.u32(),
   LeaderboardV1: __t.u32(),
+  MonitoringV1: __t.u32(),
 });
 export type NodeHandle = __Infer<typeof NodeHandle>;
 
@@ -946,6 +1725,16 @@ export const NodePositionUpdate = __t.object("NodePositionUpdate", {
   },
 });
 export type NodePositionUpdate = __Infer<typeof NodePositionUpdate>;
+
+export const NodeStartFailure = __t.object("NodeStartFailure", {
+  id: __t.u64(),
+  competitionId: __t.u32(),
+  nodeVariant: __t.u8(),
+  nodeId: __t.u32(),
+  error: __t.string(),
+  since: __t.timestamp(),
+});
+export type NodeStartFailure = __Infer<typeof NodeStartFailure>;
 
 export const OutputV1 = __t.object("OutputV1", {
   name: __t.string(),
@@ -967,6 +1756,23 @@ export const PermittedPlayer = __t.object("PermittedPlayer", {
   onlySpectator: __t.bool(),
 });
 export type PermittedPlayer = __Infer<typeof PermittedPlayer>;
+
+// The tagged union or sum type for the algebraic type `Placement`.
+export const Placement = __t.enum("Placement", {
+  Default: __t.unit(),
+  Normal: __t.unit(),
+  ScoresTable: __t.unit(),
+  get Screen() {
+    return ScreenTarget;
+  },
+  get Markers() {
+    return __t.array(MarkerBinding);
+  },
+  AltMenu: __t.unit(),
+  CutScene: __t.unit(),
+  LoadingScreen: __t.unit(),
+});
+export type Placement = __Infer<typeof Placement>;
 
 export const PlayLoopEnd = __t.object("PlayLoopEnd", {
   count: __t.u32(),
@@ -1140,6 +1946,14 @@ export const RawServerConfigV2 = __t.object("RawServerConfigV2", {
 });
 export type RawServerConfigV2 = __Infer<typeof RawServerConfigV2>;
 
+export const RawServerDriver = __t.object("RawServerDriver", {
+  serverId: __t.u32(),
+  get modes() {
+    return __t.array(BuiltInMode);
+  },
+});
+export type RawServerDriver = __Infer<typeof RawServerDriver>;
+
 export const RawServerIdentity = __t.object("RawServerIdentity", {
   identity: __t.identity(),
   serverId: __t.u32(),
@@ -1193,6 +2007,14 @@ export const RegisterationPlayer = __t.object("RegisterationPlayer", {
 });
 export type RegisterationPlayer = __Infer<typeof RegisterationPlayer>;
 
+export const RegisteredTeam = __t.object("RegisteredTeam", {
+  id: __t.u32(),
+  registrationId: __t.u32(),
+  name: __t.string(),
+  registeredAt: __t.timestamp(),
+});
+export type RegisteredTeam = __Infer<typeof RegisteredTeam>;
+
 export const Registration = __t.object("Registration", {
   name: __t.string(),
   id: __t.u32(),
@@ -1212,6 +2034,9 @@ export const RegistrationSettings = __t.enum("RegistrationSettings", {
   get Player() {
     return RegistrationSettingsPlayer;
   },
+  get Team() {
+    return RegistrationSettingsTeam;
+  },
 });
 export type RegistrationSettings = __Infer<typeof RegistrationSettings>;
 
@@ -1219,6 +2044,13 @@ export const RegistrationSettingsPlayer = __t.object("RegistrationSettingsPlayer
   playerLimit: __t.u32(),
 });
 export type RegistrationSettingsPlayer = __Infer<typeof RegistrationSettingsPlayer>;
+
+export const RegistrationSettingsTeam = __t.object("RegistrationSettingsTeam", {
+  teamLimit: __t.u16(),
+  teamSizeMin: __t.u8(),
+  teamSizeMax: __t.u8(),
+});
+export type RegistrationSettingsTeam = __Infer<typeof RegistrationSettingsTeam>;
 
 // The tagged union or sum type for the algebraic type `RegistrationStatus`.
 export const RegistrationStatus = __t.enum("RegistrationStatus", {
@@ -1333,6 +2165,12 @@ export const RoundsPerMap = __t.enum("RoundsPerMap", {
 });
 export type RoundsPerMap = __Infer<typeof RoundsPerMap>;
 
+export const ScheduleActionFailureV1 = __t.object("ScheduleActionFailureV1", {
+  cutoff: __t.timestamp(),
+  error: __t.string(),
+});
+export type ScheduleActionFailureV1 = __Infer<typeof ScheduleActionFailureV1>;
+
 export const ScheduleExecV1 = __t.object("ScheduleExecV1", {
   scheduledId: __t.u64(),
   scheduleId: __t.u32(),
@@ -1355,6 +2193,9 @@ export const ScheduleStatus = __t.enum("ScheduleStatus", {
   Waiting: __t.unit(),
   Finished: __t.unit(),
   Locked: __t.unit(),
+  get Failed() {
+    return ScheduleActionFailureV1;
+  },
 });
 export type ScheduleStatus = __Infer<typeof ScheduleStatus>;
 
@@ -1387,6 +2228,17 @@ export const Scores = __t.object("Scores", {
 });
 export type Scores = __Infer<typeof Scores>;
 
+// The tagged union or sum type for the algebraic type `ScreenTarget`.
+export const ScreenTarget = __t.enum("ScreenTarget", {
+  Screen16X9: __t.unit(),
+  Screen16X9Small: __t.unit(),
+  Sign64X10Start: __t.unit(),
+  Sign64X10Finish: __t.unit(),
+  Sign64X10Checkpoint: __t.unit(),
+  Sign2X3: __t.unit(),
+});
+export type ScreenTarget = __Infer<typeof ScreenTarget>;
+
 export const ServerConfig = __t.object("ServerConfig", {
   get options() {
     return ServerOptions;
@@ -1418,6 +2270,15 @@ export const ServerConfigV2 = __t.object("ServerConfigV2", {
   },
 });
 export type ServerConfigV2 = __Infer<typeof ServerConfigV2>;
+
+export const ServerManialink = __t.object("ServerManialink", {
+  revision: __t.u32(),
+  xml: __t.string(),
+  get manifest() {
+    return UiManifest;
+  },
+});
+export type ServerManialink = __Infer<typeof ServerManialink>;
 
 export const ServerModeInfo = __t.object("ServerModeInfo", {
   updated: __t.bool(),
@@ -1574,6 +2435,23 @@ export const Team = __t.object("Team", {
 });
 export type Team = __Infer<typeof Team>;
 
+export const TeamMember = __t.object("TeamMember", {
+  teamId: __t.u32(),
+  userId: __t.u32(),
+  get role() {
+    return TeamRole;
+  },
+});
+export type TeamMember = __Infer<typeof TeamMember>;
+
+// The tagged union or sum type for the algebraic type `TeamRole`.
+export const TeamRole = __t.enum("TeamRole", {
+  Captain: __t.unit(),
+  Player: __t.unit(),
+  Substitute: __t.unit(),
+});
+export type TeamRole = __Infer<typeof TeamRole>;
+
 export const TimeAttack = __t.object("TimeAttack", {
   timeLimit: __t.i32(),
 });
@@ -1586,8 +2464,113 @@ export const TmMode = __t.enum("TmMode", {
   Knockout: __t.unit(),
   TimeAttack: __t.unit(),
   Unknown: __t.unit(),
+  Driver: __t.unit(),
 });
 export type TmMode = __Infer<typeof TmMode>;
+
+// The tagged union or sum type for the algebraic type `UiArg`.
+export const UiArg = __t.enum("UiArg", {
+  get Int() {
+    return UiIntRange;
+  },
+  Bool: __t.unit(),
+  Text: __t.u32(),
+  Choice: __t.array(__t.string()),
+  User: __t.unit(),
+  Team: __t.unit(),
+});
+export type UiArg = __Infer<typeof UiArg>;
+
+// The tagged union or sum type for the algebraic type `UiDataScope`.
+export const UiDataScope = __t.enum("UiDataScope", {
+  All: __t.unit(),
+  Team: __t.u32(),
+  User: __t.u32(),
+});
+export type UiDataScope = __Infer<typeof UiDataScope>;
+
+export const UiEventSpec = __t.object("UiEventSpec", {
+  name: __t.string(),
+  get route() {
+    return UiRoute;
+  },
+  get args() {
+    return __t.array(UiArg);
+  },
+});
+export type UiEventSpec = __Infer<typeof UiEventSpec>;
+
+export const UiIntRange = __t.object("UiIntRange", {
+  min: __t.i32(),
+  max: __t.i32(),
+});
+export type UiIntRange = __Infer<typeof UiIntRange>;
+
+export const UiKey = __t.object("UiKey", {
+  id: __t.u32(),
+  name: __t.string(),
+});
+export type UiKey = __Infer<typeof UiKey>;
+
+export const UiLayer = __t.object("UiLayer", {
+  get manialink() {
+    return Manialink;
+  },
+  get placement() {
+    return Placement;
+  },
+  get audience() {
+    return Audience;
+  },
+});
+export type UiLayer = __Infer<typeof UiLayer>;
+
+export const UiManifest = __t.object("UiManifest", {
+  get events() {
+    return __t.array(UiEventSpec);
+  },
+  dataKeys: __t.array(__t.string()),
+});
+export type UiManifest = __Infer<typeof UiManifest>;
+
+// The tagged union or sum type for the algebraic type `UiModule`.
+export const UiModule = __t.enum("UiModule", {
+  ScoresTable: __t.unit(),
+  Chrono: __t.unit(),
+  Checkpoint: __t.unit(),
+  LapsCounter: __t.unit(),
+  TimeGap: __t.unit(),
+  RespawnHelper: __t.unit(),
+  SpectatorName: __t.unit(),
+  BigMessage: __t.unit(),
+});
+export type UiModule = __Infer<typeof UiModule>;
+
+export const UiModuleVisibility = __t.object("UiModuleVisibility", {
+  get module() {
+    return UiModule;
+  },
+  visible: __t.bool(),
+});
+export type UiModuleVisibility = __Infer<typeof UiModuleVisibility>;
+
+// The tagged union or sum type for the algebraic type `UiRoute`.
+export const UiRoute = __t.enum("UiRoute", {
+  Mode: __t.unit(),
+  Manager: __t.unit(),
+});
+export type UiRoute = __Infer<typeof UiRoute>;
+
+// The tagged union or sum type for the algebraic type `UiValue`.
+export const UiValue = __t.enum("UiValue", {
+  Int: __t.i32(),
+  Bool: __t.bool(),
+  Text: __t.string(),
+  Choice: __t.u32(),
+  User: __t.string(),
+  Team: __t.u32(),
+});
+export type UiValue = __Infer<typeof UiValue>;
 
 export const UnloadingMapEnd = __t.object("UnloadingMapEnd", {
   time: __t.u32(),
