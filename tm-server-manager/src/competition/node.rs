@@ -356,11 +356,12 @@ impl<Db: spacetimedb::CtxDbRead> NodeRead for Db {
                 .is_some_and(|m| m.status() == MatchStatus::Ended),
             NodeHandle::ScheduleV1(s) => self.schedule_find(s).is_ok_and(|s| s.is_finished()),
             NodeHandle::RegistrationV1(r) => self.registration_find(r).is_ok_and(|r| r.has_ended()),
-            // These pass on what they get, so they are done once everything before them is.
-            NodeHandle::LeaderboardV1(l) => {
-                self.leaderboard_find(l).is_ok_and(|l| l.is_configured())
-                    && self.node_pending_origins(node).is_empty()
-            }
+            // Manual leaderboards publish once. Automatic ones follow their inputs.
+            NodeHandle::LeaderboardV1(l) => crate::leaderboard::completion::finished(self, l)
+                .unwrap_or_else(|| {
+                    self.leaderboard_find(l).is_ok_and(|l| l.is_configured())
+                        && self.node_pending_origins(node).is_empty()
+                }),
             NodeHandle::OutputV1(_) => self.node_pending_origins(node).is_empty(),
             NodeHandle::CompetitionV1(c) => self
                 .outputs_in_parent(c)
@@ -663,6 +664,22 @@ pub(crate) fn node_leaderboard_output(
         let cx = LbContext::new(ctx, node);
         let output = resolve_output_data(&cx, node)?;
         Ok(match_standings(&cx, output)?)
+    })
+}
+
+/// Restrict live map records before choosing PBs. Frozen inputs keep their published results.
+#[procedure]
+pub(crate) fn node_leaderboard_output_at(
+    ctx: &mut ProcedureContext,
+    node: NodeHandle,
+    timestamp: spacetimedb::Timestamp,
+) -> Result<Vec<LbEntry>, String> {
+    ctx.try_with_tx(|tx| {
+        member_of_node(tx, node)?;
+        let mut cx = LbContext::new(tx, node);
+        cx.cutoff = Some(timestamp);
+        let rows = resolve_output_data(&cx, node)?;
+        Ok(match_standings(&cx, rows)?)
     })
 }
 

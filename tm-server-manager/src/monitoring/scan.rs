@@ -26,6 +26,8 @@ pub(crate) struct Page {
     offset: u32,
     interval_seconds: u32,
     last_success: Option<Timestamp>,
+    last_start: Option<Timestamp>,
+    claimed: Timestamp,
     count: u32,
     next: Timestamp,
     failures: u32,
@@ -73,6 +75,8 @@ fn enable(ctx: &impl CtxDbWrite, map_id: u32, offset: u32) {
             offset,
             interval_seconds,
             last_success: None,
+            last_start: None,
+            claimed: Timestamp::UNIX_EPOCH,
             count: 0,
             next: Timestamp::UNIX_EPOCH,
             failures: 0,
@@ -167,6 +171,7 @@ fn claim(ctx: &ReducerContext) -> Option<(Page, Credentials, String)> {
             .find(account.competition_id)?;
         let uid = ctx.tm_map_find(page.map_id)?.uid;
         page.revision += 1;
+        page.claimed = now;
         page.leased_until = now + Duration::from_secs(60);
         account.retry_at = now + Duration::from_secs(2);
         ctx.db.tab_nadeo_account().competition_id().update(account);
@@ -200,6 +205,7 @@ fn complete(
             ingest(ctx, page.map_id, entries)?;
             page.count = entries.len() as u32;
             page.last_success = Some(now);
+            page.last_start = Some(lease.claimed);
             page.failures = 0;
             page.error = None;
             status.error = None;
@@ -237,8 +243,39 @@ fn map_scan_exec(ctx: &mut ProcedureContext, _tick: Tick) -> Result<(), String> 
         let result = account.page(ctx, &uid, lease.offset);
         ctx.try_with_tx(|tx| complete(tx, &lease, &account, &result))?;
     }
+    crate::leaderboard::completion::poll(ctx);
     Ok(())
 }
+
+/// Require a contiguous fresh prefix, including the last short page for full scans.
+pub(crate) fn refreshed(ctx: &ReducerContext, map: u32, limit: u32, since: Timestamp) -> bool {
+    let mut offset = 0u32;
+    loop {
+        let Some(p) = ctx
+            .db
+            .tab_scan_page()
+            .by_offset()
+            .filter((map, offset))
+            .next()
+        else {
+            return false;
+        };
+        if !p.last_start.is_some_and(|t| t >= since) {
+            return false;
+        }
+        if p.count < 100 {
+            return true;
+        }
+        let Some(next) = offset.checked_add(100) else {
+            return true;
+        };
+        if limit != 0 && next >= limit {
+            return true;
+        }
+        offset = next;
+    }
+}
+
 #[cfg(test)]
 pub(super) fn effective(ctx: &impl CtxDbRead, map: u32, offset: u32) -> u32 {
     interval(&demand(ctx, map, offset))
@@ -248,6 +285,58 @@ pub(super) fn effective(ctx: &impl CtxDbRead, map: u32, offset: u32) -> u32 {
 mod tests {
     use super::*;
     use crate::test_world::World;
+
+    #[test]
+    fn publication_waits_for_a_successful_scan_after_the_cutoff() {
+        use crate::{
+            competition::node::NodeRead,
+            leaderboard::{self, LeadearboardRead, completion},
+            test_world::COMPETITION,
+        };
+        let w = World::new();
+        let id = super::super::tests::setup(&w, 0, 60);
+        let board = w.as_owner(|ctx| {
+            leaderboard::leaderboard_create(
+                ctx,
+                "Result".into(),
+                COMPETITION,
+                Vec2::ZERO,
+                0,
+                false,
+            )?;
+            let id = ctx
+                .leaderboards_with_competition(COMPETITION)
+                .next()
+                .unwrap()
+                .id;
+            completion::leaderboard_manual_completion(ctx, id, true)?;
+            leaderboard::leaderboard_configured(ctx, id)?;
+            Ok(NodeHandle::LeaderboardV1(id))
+        });
+        w.feed(board, NodeHandle::MonitoringV1(id), vec![]);
+        w.as_owner(|ctx| {
+            completion::begin(
+                ctx,
+                board.id(),
+                Timestamp::from_micros_since_unix_epoch(1700000000000000),
+            )?;
+            let (page, account, _) = claim(ctx).unwrap();
+            complete(ctx, &page, &account, &Err(Failure::Rate(30)))
+        });
+        let mut procedure = w.test.procedure_context(World::owner_auth());
+        completion::poll(&mut procedure);
+        assert!(!w.test.anonymous_view_context().node_is_finished(board));
+        w.test.clock
+            .advance(spacetimedb::TimeDuration::from_micros(31_000_000));
+        w.as_owner(|ctx| {
+            let (page, account, _) = claim(ctx).unwrap();
+            complete(ctx, &page, &account, &Ok(vec![]))
+        });
+        completion::poll(&mut procedure);
+        let cx = w.test.anonymous_view_context();
+        assert!(cx.node_is_finished(board));
+        assert_eq!(cx.node_resolve_output_data(board).unwrap()[0].time, 53145);
+    }
 
     #[test]
     fn full_page_expands_and_a_stale_lease_cannot_publish() {

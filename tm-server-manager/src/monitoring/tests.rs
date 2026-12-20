@@ -9,7 +9,7 @@ use spacetimedb::{
     http::{Body, Response},
 };
 
-pub(super) fn setup(world: &World, limit: u32, interval: u32) -> u32 {
+pub(crate) fn setup(world: &World, limit: u32, interval: u32) -> u32 {
     let respond = |_: &spacetimedb::test_utils::TestContext, req: spacetimedb::http::Request| {
         let url = req.uri().to_string();
         let body = if url.contains("authentication/token/basic") {

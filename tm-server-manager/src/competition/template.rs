@@ -258,6 +258,9 @@ pub(super) fn competition_template_instantiate(
             Some(old_leaderboard),
             false,
         )?;
+        if crate::leaderboard::completion::finished(ctx, old_id).is_some() {
+            crate::leaderboard::completion::manual(ctx, new_leaderboard.id, new_comp.id);
+        }
         leadearboard_map.insert(old_id, new_leaderboard);
     }
 
@@ -342,7 +345,9 @@ pub(super) fn competition_template_instantiate(
         if old_connection.is_data() {
             ctx.connection_data_instantiate(&old_connection, &new_connection)?;
         }
-        //TODO also instantiate action connections
+        if old_connection.is_action() {
+            super::connection::action::insert_finish(ctx, new_comp.id, new_connection.id);
+        }
     }
 
     Ok(())

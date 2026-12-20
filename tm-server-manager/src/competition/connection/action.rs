@@ -39,7 +39,7 @@ impl TabConnectionAction {
                 NodeHandle::ServerV1(_) | NodeHandle::MonitoringV1(_) => unreachable!(),
                 NodeHandle::InputV1(_) => unreachable!(),
                 NodeHandle::OutputV1(_) => unreachable!(),
-                NodeHandle::LeaderboardV1(_) => unreachable!(),
+                NodeHandle::LeaderboardV1(_) => ConnectionAction::FinishLeaderboard,
                 NodeHandle::RegistrationV1(_) => {
                     ConnectionAction::RegistrationV1(ConnectionActionRegistration::Open)
                 }
@@ -116,6 +116,7 @@ fn connection_action_update(
 enum ConnectionAction {
     MatchV1(ConnectionActionMatch),
     RegistrationV1(ConnectionActionRegistration),
+    FinishLeaderboard,
 }
 
 impl ConnectionAction {
@@ -139,7 +140,21 @@ enum ConnectionActionRegistration {
     Close,
 }
 
-pub(super) fn try_exec_action(connection: u32, target: NodeHandle, ctx: &ReducerContext) {
+pub(crate) fn insert_finish(ctx: &ReducerContext, competition_id: u32, connection_id: u32) {
+    use spacetimedb::Table;
+    ctx.db.tab_connection_action().insert(TabConnectionAction {
+        competition_id,
+        connection_id,
+        action: ConnectionAction::FinishLeaderboard,
+    });
+}
+
+pub(super) fn try_exec_action(
+    connection: u32,
+    target: NodeHandle,
+    ctx: &ReducerContext,
+    cutoff: spacetimedb::Timestamp,
+) {
     let action = ctx
         .db
         .tab_connection_action()
@@ -165,7 +180,11 @@ pub(super) fn try_exec_action(connection: u32, target: NodeHandle, ctx: &Reducer
         NodeHandle::CompetitionV1(_) => unreachable!(),
         NodeHandle::ServerV1(_) | NodeHandle::MonitoringV1(_) => unreachable!(),
         NodeHandle::ScheduleV1(_) => unreachable!(),
-        NodeHandle::LeaderboardV1(_) => unreachable!(),
+        NodeHandle::LeaderboardV1(id) => {
+            if let Err(e) = crate::leaderboard::completion::begin(ctx, id, cutoff) {
+                log::error!("Failed to finish leaderboard {id}: {e}");
+            }
+        }
         NodeHandle::RegistrationV1(r) => {
             let registration_action = action.get_registration();
             match registration_action {

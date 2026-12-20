@@ -16,7 +16,7 @@ use spacetimedb::{
 };
 pub(crate) mod scan;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[derive(Clone, Copy, PartialEq, Eq, SpacetimeType)]
 pub(crate) enum MonitoringStatus {
@@ -333,11 +333,12 @@ pub(crate) fn output(ctx: &LbContext, id: u32) -> Vec<LbEntry> {
     if !find(ctx, id).is_ok_and(|m| m.status != Configuring) {
         return vec![];
     }
+    ctx.monitors.borrow_mut().insert(id);
     let mut maps: Vec<_> = targets(ctx, id).map(|t| t.map_id).collect();
     maps.sort_unstable();
     let mut entries = Vec::new();
     for map in maps {
-        for (i, r) in standings(ctx, map, None).into_iter().enumerate() {
+        for (i, r) in standings(ctx, map, ctx.cutoff).into_iter().enumerate() {
             let mut entry = LbEntry::new(
                 r.user_id,
                 LbEntryKind::Standing,

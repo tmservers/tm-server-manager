@@ -17,7 +17,6 @@ use crate::{
         node::{NodeHandle, NodeRead},
     },
     input::InputRead,
-    leaderboard::LeadearboardRead,
     output::OutputRead,
     pipeline::{LbEntry, context::LbContext, error::LbError, shape::LbShape},
 };
@@ -196,6 +195,14 @@ pub(crate) fn connection_create(
         }
 
         let parent = origin_parent;
+        crate::leaderboard::completion::ensure_editable(ctx, target)
+            .map_err(ConnectionError::InternalError)?;
+        if kind.is_action() {
+            ctx.auth_builder(parent)
+                .permission(CompetitionPermissionsV1::LEADERBOARD_FINISH)
+                .authorize()
+                .map_err(|_| ConnectionError::Unauthorized)?;
+        }
 
         ConnectionCombination {
             origin,
@@ -316,7 +323,7 @@ pub(crate) fn connection_create(
                 // It passes nothing on until it gets configured, which checks the target.
             }
             ConnectionKind::Action => {
-                todo!()
+                action::insert_finish(ctx, parent, connection.id);
             }
         }
 
@@ -346,6 +353,18 @@ fn connection_configure(ctx: &ReducerContext, mut connection: TabConnection) -> 
         return Err("Wrong status to configure".into());
     }
 
+    crate::leaderboard::completion::ensure_editable(ctx, connection.target())?;
+    if connection.is_action() {
+        ctx.auth_builder(connection.parent_id)
+            .permission(CompetitionPermissionsV1::LEADERBOARD_FINISH)
+            .authorize()?;
+        if ctx.node_is_finished(connection.origin()) {
+            return Err("Connect a schedule before it fires".into());
+        }
+        if crate::leaderboard::completion::finished(ctx, connection.target().id()).is_none() {
+            return Err("Enable manual leaderboard completion first".into());
+        }
+    }
     if connection.is_data() {
         let Some(data) = ctx.connection_data_find(connection.id) else {
             return Err("Connection data could not be found.".into());
@@ -365,7 +384,7 @@ fn connection_configure(ctx: &ReducerContext, mut connection: TabConnection) -> 
     if ctx.node_is_finished(connection.origin()) {
         connection.resolve();
         ctx.db.tab_connection().id().update(connection);
-        advance(ctx, CompetitionConnection::from(connection));
+        advance(ctx, CompetitionConnection::from(connection), ctx.timestamp);
     }
 
     Ok(())
@@ -382,6 +401,7 @@ fn connection_unconfigure(ctx: &ReducerContext, connection_id: u32) -> Result<()
         .permission(CompetitionPermissionsV1::CONNECTION_CONFIGURED)
         .authorize()?;
 
+    crate::leaderboard::completion::ensure_editable(ctx, connection.target())?;
     // A resolved connection already passed everything on.
     if connection.status != ConnectionStatus::Configured {
         return Err(
@@ -446,12 +466,20 @@ pub(crate) fn internal_graph_resolution_node_finished(
     ctx: &ReducerContext,
     trigger: NodeHandle,
 ) -> Result<(), String> {
-    // Get the outgoing connections from the node that just finished (trigger).
+    resolve_at(ctx, trigger, ctx.timestamp)
+}
+
+pub(crate) fn resolve_at(
+    ctx: &ReducerContext,
+    trigger: NodeHandle,
+    cutoff: spacetimedb::Timestamp,
+) -> Result<(), String> {
     let affected_connections = ctx
         .db
         .tab_connection()
         .targets_of()
         .filter(trigger.split())
+        .filter(|c| c.status == ConnectionStatus::Configured)
         .map(|mut c| {
             c.resolve();
             ctx.db.tab_connection().id().update(c);
@@ -459,18 +487,27 @@ pub(crate) fn internal_graph_resolution_node_finished(
         });
 
     for affected_connection in affected_connections {
-        advance(ctx, affected_connection);
+        advance(ctx, affected_connection, cutoff);
     }
 
     Ok(())
 }
 
 /// Lets the target of a resolved connection advance once it does not wait for anything else anymore.
-fn advance(ctx: &ReducerContext, affected_connection: CompetitionConnection) {
+fn advance(
+    ctx: &ReducerContext,
+    affected_connection: CompetitionConnection,
+    cutoff: spacetimedb::Timestamp,
+) {
     // If that connection is a action connection it cannot be the last missing connection
     // because it is not counted in the first place so we can safely skip it.
     if affected_connection.is_action() {
-        try_exec_action(affected_connection.id, affected_connection.target, ctx);
+        try_exec_action(
+            affected_connection.id,
+            affected_connection.target,
+            ctx,
+            cutoff,
+        );
 
         // Action connections dont influence anything else.
         return;
@@ -529,11 +566,8 @@ fn advance(ctx: &ReducerContext, affected_connection: CompetitionConnection) {
                 )
             }
             NodeHandle::LeaderboardV1(n) => {
-                // We can pass this through since the leadearboard has no state by itself.
-                // This means that if matches dpeend on it they will be triggered and if its
-                // a lead leadearboard where nothing is connected to it will just trigger nothing.
-                // While it still gets configured it outputs nothing, configuring it lets it finish.
-                if ctx.leaderboard_find(n).is_ok_and(|l| l.is_configured()) {
+                // Explicit completion releases dependents when its result is published.
+                if ctx.node_is_finished(NodeHandle::LeaderboardV1(n)) {
                     internal_graph_resolution_node_finished(ctx, NodeHandle::LeaderboardV1(n))
                 } else {
                     Ok(())
@@ -759,7 +793,7 @@ impl ConnectionCombination {
             return Err("Cannot have a schedule with data connection".into());
         } */
 
-        if kind.is_action() {
+        if kind.is_action() && !(origin.is_schedule() && target.is_leaderboard()) {
             return Err(ConnectionError::InvalidKind);
         }
 
@@ -790,6 +824,7 @@ fn connection_delete(ctx: &ReducerContext, id: u32) -> Result<(), String> {
         .permission(CompetitionPermissionsV1::CONNECTION_DELETE)
         .authorize()?;
 
+    crate::leaderboard::completion::ensure_editable(ctx, connection.target())?;
     if connection.status == ConnectionStatus::Resolved {
         return Err(String::new());
     }

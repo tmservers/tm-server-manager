@@ -1,0 +1,36 @@
+# Monitoring
+
+A Monitoring node supplies personal bests from the global Trackmania world leaderboard.
+Several competitions can request the same map. They share the records and the cost of polling it.
+
+## Set up a qualification
+
+1. Set the competition server account with `competition_nadeo_account_set`. The module exchanges the password for Core and Live tokens. Only account managers can read the status. Reauthenticate if refresh fails.
+2. Call `monitoring_create`. Add each map with `monitoring_target_add`, passing the node ID, map UID, limit and interval in seconds. Validation checks Core metadata and the world leaderboard. The minimum interval is 30 seconds. A limit of zero requests the full leaderboard.
+3. Call `monitoring_configured` and `monitoring_start`. Check `map_scan_coverage` for successful pages and errors. Use `monitoring_scan_now` to queue a refresh. Pause and unconfigure before editing.
+4. Connect Monitoring to a Leaderboard with a data connection. Use `AchievedSince` before merging to exclude PBs set before qualification. The boundary is inclusive. Select per map to restrict eligibility, then merge and rank the results.
+5. For a deadline, enable `leaderboard_manual_completion` before configuring the Leaderboard. Connect a Schedule to it with an Action connection before the Schedule fires, or call `leaderboard_finish` directly.
+
+The scan limit controls collection. A Top 100 request may still expose records contributed by a competition scanning the entire map. Use the pipeline to restrict the output. Pausing a monitor removes its demand. Other competitions can continue updating its maps.
+
+## Subscriptions
+
+| View | Result |
+|---|---|
+| `map_records(map_id)` | One current observed PB per player |
+| `map_record_history(map_id)` | All observed achievements, intended for graphs |
+| `map_player_records(map_id, user_id)` | One player's history |
+| `map_leaderboard_at(map_id, timestamp)` | Best observed times achieved by the cutoff |
+| `map_scan_coverage(map_id)` | Page offsets, intervals, successful scans and failures |
+
+Map data is public. Subscribe to history only while displaying it. The server groups records by player for the current view, so clients do not need to download the whole history. Sort rows client-side for display. Monitoring ranks by time, then achievement timestamp and user ID.
+
+## Deadlines and limitations
+
+The Nadeo achievement timestamp determines eligibility. Finalization requests fresh pages through the shared scheduler. A scan must start after the request or at the same instant to count. The module saves the evaluated output once and releases downstream nodes. Later discoveries cannot change that result.
+
+Inspect `competition_leaderboard_completions` for pending scans. A stopped monitor, missing credentials or an unavailable API can delay publication. Resume monitoring or restore credentials and retry with `leaderboard_finish` to retain the original cutoff. Use `leaderboard_accept_available` only if you intend to finalize with the data already collected.
+
+`node_leaderboard_output_at` applies a cutoff to live map inputs. It does not rewind registrations, matches or already published results. Other inputs are evaluated at publication.
+
+The scheduler dispatches at most one page per second globally and reserves an account for two seconds per page. Pages hold 100 entries. Overlapping requests share the shortest interval for each page. Requested intervals are best effort. Coverage can be incomplete when a map changes between page requests. The endpoint only returns personal bests, so an achievement superseded between scans can be missed. The append-only history does not remove invalidated Nadeo records or track official historical positions.

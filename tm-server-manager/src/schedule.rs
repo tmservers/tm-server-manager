@@ -113,13 +113,28 @@ fn on_schedule_exec(ctx: &ReducerContext, arg: ScheduleExecV1) -> Result<(), Str
 
     ctx.db.tab_schedule().id().update(schedule);
 
-    internal_graph_resolution_node_finished(ctx, NodeHandle::ScheduleV1(arg.schedule_id))?;
+    let ScheduleAt::Time(cutoff) = arg.scheduled_at else {
+        return Err("Expected a single cutoff".into());
+    };
+    crate::competition::connection::resolve_at(
+        ctx,
+        NodeHandle::ScheduleV1(arg.schedule_id),
+        cutoff,
+    )?;
 
     Ok(())
 }
 
+#[spacetimedb::view(accessor=competition_schedules,public)]
+fn competition_schedules(
+    ctx: &spacetimedb::AnonymousViewContext,
+    competition_id: u32,
+) -> Vec<ScheduleV1> {
+    ctx.schedules_with_competition(competition_id).collect()
+}
+
 #[reducer]
-fn schedule_create(
+pub(crate) fn schedule_create(
     ctx: &ReducerContext,
     name: String,
     parent_id: u32,
@@ -127,27 +142,22 @@ fn schedule_create(
     with_template: u32,
     as_template: bool,
 ) -> Result<(), String> {
-    todo!();
-
     ctx.auth_builder(parent_id)
         .permission(CompetitionPermissionsV1::SCHEDULE_CREATE)
         .authorize()?;
 
-    if ctx.competition_find(parent_id)?.is_template() {
-        return Err("Cannot add a normal node to a match".into());
-    };
+    ctx.competition_find(parent_id)?;
 
     if with_template != 0 {
-        todo!()
-    } else {
-        ScheduleWrite::schedule_create(ctx, name, parent_id, position, None, as_template)?;
+        return Err("Instantiate schedules through a competition template".into());
     }
+    ScheduleWrite::schedule_create(ctx, name, parent_id, position, None, as_template)?;
 
     Ok(())
 }
 
 #[reducer]
-fn schedule_configured(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+pub(crate) fn schedule_configured(ctx: &ReducerContext, id: u32) -> Result<(), String> {
     let Some(mut schedule) = ctx.db.tab_schedule().id().find(id) else {
         return Err("Invalid schedule".into());
     };
@@ -161,7 +171,7 @@ fn schedule_configured(ctx: &ReducerContext, id: u32) -> Result<(), String> {
     }
 
     if matches!(schedule.settings, ScheduleSettings::Absolute(_)) {
-        if schedule.is_template() {
+        if schedule.is_template() || ctx.competition_find(schedule.parent_id)?.is_template() {
             return Err(
                 "Cannot set a absolute schedule to configured in a template. Please do it when instantiated.".into(),
             );
@@ -185,7 +195,7 @@ fn schedule_configured(ctx: &ReducerContext, id: u32) -> Result<(), String> {
 }
 
 #[reducer]
-fn schedule_settings_update(
+pub(crate) fn schedule_settings_update(
     ctx: &ReducerContext,
     id: u32,
     settings: ScheduleSettings,
@@ -199,6 +209,9 @@ fn schedule_settings_update(
         .authorize()?;
 
     schedule.can_mutate_settings()?;
+    if schedule.status != ScheduleStatus::Configuring {
+        return Err("Schedule is already configured".into());
+    }
 
     schedule.settings = settings;
 
@@ -208,18 +221,17 @@ fn schedule_settings_update(
 }
 
 #[reducer]
-fn schedule_manual_run(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+pub(crate) fn schedule_manual_run(ctx: &ReducerContext, id: u32) -> Result<(), String> {
     let Some(mut schedule) = ctx.db.tab_schedule().id().find(id) else {
         return Err("Invalid schedule".into());
     };
 
-    if schedule.is_template() {
+    if schedule.is_template() || ctx.competition_find(schedule.parent_id)?.is_template() {
         return Err("Cannot manually run a template schedule".into());
     }
 
     ctx.auth_builder(schedule.parent_id)
-        //TODO
-        //.permission(CompetitionPermissionsV1::SCHEDULE_CREATE)
+        .permission(CompetitionPermissionsV1::SCHEDULE_CREATE)
         .authorize()?;
 
     if schedule.status != ScheduleStatus::Configured {
@@ -294,7 +306,7 @@ impl<Db: spacetimedb::CtxDbWrite> ScheduleWrite for Db {
             schedule_id,
             scheduled_at: match schedule.settings {
                 ScheduleSettings::Relative(time) => ScheduleAt::Time(now + time),
-                _ => unreachable!(),
+                _ => return Err("Only relative schedules start from dependencies".into()),
             },
         })?;
 
@@ -329,7 +341,7 @@ impl<Db: spacetimedb::CtxDbWrite> ScheduleWrite for Db {
             ScheduleV1 {
                 id: 0,
                 parent_id,
-                template: false,
+                template: as_template,
                 settings: ScheduleSettings::Manual,
                 status: ScheduleStatus::Configuring,
                 name,
