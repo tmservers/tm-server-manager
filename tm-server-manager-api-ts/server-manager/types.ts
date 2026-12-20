@@ -2166,6 +2166,8 @@ export const RoundsPerMap = __t.enum("RoundsPerMap", {
 export type RoundsPerMap = __Infer<typeof RoundsPerMap>;
 
 export const ScheduleActionFailureV1 = __t.object("ScheduleActionFailureV1", {
+  scheduleId: __t.u32(),
+  competitionId: __t.u32(),
   cutoff: __t.timestamp(),
   error: __t.string(),
 });
@@ -2193,9 +2195,7 @@ export const ScheduleStatus = __t.enum("ScheduleStatus", {
   Waiting: __t.unit(),
   Finished: __t.unit(),
   Locked: __t.unit(),
-  get Failed() {
-    return ScheduleActionFailureV1;
-  },
+  Failed: __t.unit(),
 });
 export type ScheduleStatus = __Infer<typeof ScheduleStatus>;
 

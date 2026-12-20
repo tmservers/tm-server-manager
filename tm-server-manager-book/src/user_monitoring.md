@@ -49,7 +49,7 @@ The Nadeo achievement timestamp determines eligibility. Finalization requests fr
 
 Check `competition_monitorings` for the node status. Finishing a configured, running or paused monitor moves it to `Finalizing` with the cutoff timestamp. Configured and paused monitors start scanning for this last refresh even if they were never started manually. If a scan cannot complete, restore the account or call `monitoring_accept_available` to publish potentially incomplete standings. The terminal `Finished` status retains the cutoff. The node releases its scan requests and keeps its saved standings while global map views continue to update.
 
-Check `competition_schedules` for `Failed` with the original cutoff and action error. Correct the failed input, then call `schedule_manual_run` to retry the remaining actions at that cutoff. This also works for absolute and relative deadlines. Successful actions stay resolved. A leaderboard cannot publish while a Monitoring input is still being configured.
+Check `competition_schedules` for `Failed`. Look up the schedule ID in `competition_schedule_failures(competition_id)` for the original cutoff and action error. Correct the failed input, then call `schedule_manual_run` to retry the remaining actions at that cutoff. This also works for absolute and relative deadlines. Successful actions stay resolved. A successful retry clears the failure row. A leaderboard cannot publish while a Monitoring input is still being configured.
 
 If a live monitor freezes while a leaderboard is waiting, its finished result satisfies that input. If the leaderboard deadline came first, the module selects observed PBs at the earlier cutoff so later runs cannot count.
 

@@ -181,6 +181,7 @@ import CompetitionRawServersRow from "./competition_raw_servers_table";
 import CompetitionRegistrationsRow from "./competition_registrations_table";
 import CompetitionRoleMembersRow from "./competition_role_members_table";
 import CompetitionRolesRow from "./competition_roles_table";
+import CompetitionScheduleFailuresRow from "./competition_schedule_failures_table";
 import CompetitionSchedulesRow from "./competition_schedules_table";
 import CompetitionServersRow from "./competition_servers_table";
 import CompetitionSharedConfigsRow from "./competition_shared_configs_table";
@@ -451,6 +452,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, CompetitionRolesRow),
+  competitionScheduleFailures: __table({
+    name: 'competition_schedule_failures',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, CompetitionScheduleFailuresRow),
   competitionSchedules: __table({
     name: 'competition_schedules',
     indexes: [
@@ -902,6 +910,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "competition_role_members": Omit<typeof tablesSchema.schemaType.tables["competitionRoleMembers"], "accessorName"> & { readonly accessorName: "competition_role_members" };
     /** @deprecated Use `competitionRoles` instead. This alias will be removed in the next major version. */
     readonly "competition_roles": Omit<typeof tablesSchema.schemaType.tables["competitionRoles"], "accessorName"> & { readonly accessorName: "competition_roles" };
+    /** @deprecated Use `competitionScheduleFailures` instead. This alias will be removed in the next major version. */
+    readonly "competition_schedule_failures": Omit<typeof tablesSchema.schemaType.tables["competitionScheduleFailures"], "accessorName"> & { readonly accessorName: "competition_schedule_failures" };
     /** @deprecated Use `competitionSchedules` instead. This alias will be removed in the next major version. */
     readonly "competition_schedules": Omit<typeof tablesSchema.schemaType.tables["competitionSchedules"], "accessorName"> & { readonly accessorName: "competition_schedules" };
     /** @deprecated Use `competitionServers` instead. This alias will be removed in the next major version. */
@@ -985,7 +995,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.13.0" as const,
   },
   tables: tablesSchema.schemaType.tables as __SchemaWithTableAccessorAliases["tables"],
-  viewsWithArgs: ["competition", "competition_available_server_pool", "competition_competitions", "competition_connections", "competition_connections_data", "competition_inputs", "competition_leaderboard_completions", "competition_leaderboards", "competition_manialinks", "competition_match_configs", "competition_matches", "competition_members", "competition_monitorings", "competition_nadeo_account", "competition_node_positions", "competition_node_start_failures", "competition_occupied_servers", "competition_output", "competition_raw_servers", "competition_registrations", "competition_role_members", "competition_roles", "competition_schedules", "competition_servers", "competition_shared_configs", "manialink_revisions", "map_leaderboard_at", "map_player_records", "map_record_history", "map_records", "map_scan_coverage", "match_by_id", "match_chat", "match_driver_standings", "match_driver_state", "match_driver_team_standings", "match_entrants", "match_entrants_preview", "match_map", "match_race_laps", "match_state", "monitoring_targets", "my_competition_permissions", "registration_players", "registration_teams", "team_invites", "team_members"],
+  viewsWithArgs: ["competition", "competition_available_server_pool", "competition_competitions", "competition_connections", "competition_connections_data", "competition_inputs", "competition_leaderboard_completions", "competition_leaderboards", "competition_manialinks", "competition_match_configs", "competition_matches", "competition_members", "competition_monitorings", "competition_nadeo_account", "competition_node_positions", "competition_node_start_failures", "competition_occupied_servers", "competition_output", "competition_raw_servers", "competition_registrations", "competition_role_members", "competition_roles", "competition_schedule_failures", "competition_schedules", "competition_servers", "competition_shared_configs", "manialink_revisions", "map_leaderboard_at", "map_player_records", "map_record_history", "map_records", "map_scan_coverage", "match_by_id", "match_chat", "match_driver_standings", "match_driver_state", "match_driver_team_standings", "match_entrants", "match_entrants_preview", "match_map", "match_race_laps", "match_state", "monitoring_targets", "my_competition_permissions", "registration_players", "registration_teams", "team_invites", "team_members"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<
@@ -1021,6 +1031,7 @@ const tableAccessorAliases = {
   "competition_registrations": "competitionRegistrations",
   "competition_role_members": "competitionRoleMembers",
   "competition_roles": "competitionRoles",
+  "competition_schedule_failures": "competitionScheduleFailures",
   "competition_schedules": "competitionSchedules",
   "competition_servers": "competitionServers",
   "competition_shared_configs": "competitionSharedConfigs",
@@ -1130,6 +1141,8 @@ export type DbView = __DbViewBase & {
   readonly "competition_role_members": __DbViewBase["competitionRoleMembers"];
   /** @deprecated Use `competitionRoles` instead. This alias will be removed in the next major version. */
   readonly "competition_roles": __DbViewBase["competitionRoles"];
+  /** @deprecated Use `competitionScheduleFailures` instead. This alias will be removed in the next major version. */
+  readonly "competition_schedule_failures": __DbViewBase["competitionScheduleFailures"];
   /** @deprecated Use `competitionSchedules` instead. This alias will be removed in the next major version. */
   readonly "competition_schedules": __DbViewBase["competitionSchedules"];
   /** @deprecated Use `competitionServers` instead. This alias will be removed in the next major version. */
@@ -1260,6 +1273,8 @@ export type Tables = __TablesBase & {
   readonly "competition_role_members": __TablesBase["competitionRoleMembers"];
   /** @deprecated Use `competitionRoles` instead. This alias will be removed in the next major version. */
   readonly "competition_roles": __TablesBase["competitionRoles"];
+  /** @deprecated Use `competitionScheduleFailures` instead. This alias will be removed in the next major version. */
+  readonly "competition_schedule_failures": __TablesBase["competitionScheduleFailures"];
   /** @deprecated Use `competitionSchedules` instead. This alias will be removed in the next major version. */
   readonly "competition_schedules": __TablesBase["competitionSchedules"];
   /** @deprecated Use `competitionServers` instead. This alias will be removed in the next major version. */

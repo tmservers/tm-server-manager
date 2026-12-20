@@ -324,9 +324,15 @@ fn scheduled_finish(retry: bool) {
     }
     w.as_owner(|ctx| {
         if retry {
+            let failure = ctx.schedule_failure(source.id()).unwrap();
+            assert_eq!(failure.cutoff, cutoff);
+            assert!(!failure.error.is_empty());
+            schedule::schedule_manual_run(ctx, source.id())?;
+            assert_eq!(ctx.schedule_failure(source.id()).unwrap().cutoff, cutoff);
             monitoring_configured(ctx, id)?;
             schedule::schedule_manual_run(ctx, source.id())?;
         }
+        assert!(ctx.schedule_failure(source.id()).is_none());
         assert!(ctx.node_is_finished(source));
         assert!(
             ctx.connection_origins_of(node)

@@ -66,13 +66,18 @@ pub enum ScheduleSettings {
     Relative(TimeDuration),
 }
 
-#[derive(Debug, SpacetimeType, PartialEq, Eq, Clone)]
-struct ScheduleActionFailureV1 {
-    cutoff: Timestamp,
-    error: String,
+// Keep ScheduleStatus a unit-only enum so existing tab_schedule rows retain their layout.
+#[table(accessor = tab_schedule_action_failure, vis_private)]
+pub(crate) struct ScheduleActionFailureV1 {
+    #[primary_key]
+    schedule_id: u32,
+    #[index(hash)]
+    competition_id: u32,
+    pub(crate) cutoff: Timestamp,
+    pub(crate) error: String,
 }
 
-#[derive(Debug, SpacetimeType, PartialEq, Eq, Clone)]
+#[derive(Debug, SpacetimeType, PartialEq, Eq, Clone, Copy)]
 enum ScheduleStatus {
     Configuring,
     Configured,
@@ -81,7 +86,7 @@ enum ScheduleStatus {
     /// Deprecated, nothing leads to it anymore.
     /// It only stays because removing a variant of a type stored in a table is not possible.
     Locked,
-    Failed(ScheduleActionFailureV1),
+    Failed,
 }
 
 impl ScheduleStatus {
@@ -91,7 +96,7 @@ impl ScheduleStatus {
             ScheduleStatus::Configured => true,
             ScheduleStatus::Waiting => true,
             ScheduleStatus::Finished => false,
-            ScheduleStatus::Locked | ScheduleStatus::Failed(_) => false,
+            ScheduleStatus::Locked | ScheduleStatus::Failed => false,
         }
     }
 }
@@ -128,12 +133,34 @@ trait ScheduleExecution {
 }
 impl ScheduleExecution for ReducerContext {
     fn schedule_fire(&self, mut schedule: ScheduleV1, cutoff: Timestamp) {
+        let failures = self.db.tab_schedule_action_failure();
+        failures.schedule_id().delete(schedule.id);
         schedule.status = match resolve_at(self, NodeHandle::ScheduleV1(schedule.id), cutoff) {
             Ok(()) => ScheduleStatus::Finished,
-            Err(error) => ScheduleStatus::Failed(ScheduleActionFailureV1 { cutoff, error }),
+            Err(error) => {
+                failures.insert(ScheduleActionFailureV1 {
+                    schedule_id: schedule.id,
+                    competition_id: schedule.parent_id,
+                    cutoff,
+                    error,
+                });
+                ScheduleStatus::Failed
+            }
         };
         self.db.tab_schedule().id().update(schedule);
     }
+}
+
+#[spacetimedb::view(accessor=competition_schedule_failures,public)]
+fn competition_schedule_failures(
+    ctx: &spacetimedb::AnonymousViewContext,
+    competition_id: u32,
+) -> Vec<ScheduleActionFailureV1> {
+    ctx.db
+        .tab_schedule_action_failure()
+        .competition_id()
+        .filter(competition_id)
+        .collect()
 }
 
 #[spacetimedb::view(accessor=competition_schedules,public)]
@@ -245,8 +272,12 @@ pub(crate) fn schedule_manual_run(ctx: &ReducerContext, id: u32) -> Result<(), S
         .permission(CompetitionPermissionsV1::SCHEDULE_CREATE)
         .authorize()?;
 
-    let cutoff = match &schedule.status {
-        ScheduleStatus::Failed(failure) => failure.cutoff,
+    let cutoff = match schedule.status {
+        ScheduleStatus::Failed => {
+            ctx.schedule_failure(id)
+                .ok_or("Missing failed schedule cutoff")?
+                .cutoff
+        }
         ScheduleStatus::Configured if matches!(schedule.settings, ScheduleSettings::Manual) => {
             ctx.timestamp
         }
@@ -267,11 +298,19 @@ pub fn my_comeptition_schedules(
 } */
 
 pub(crate) trait ScheduleRead {
+    fn schedule_failure(&self, id: u32) -> Option<ScheduleActionFailureV1>;
     fn schedule_find(&self, id: u32) -> Result<ScheduleV1, String>;
     fn schedules_with_competition(&self, competition_id: u32) -> impl Iterator<Item = ScheduleV1>;
 }
 
 impl<Db: CtxDbRead> ScheduleRead for Db {
+    fn schedule_failure(&self, id: u32) -> Option<ScheduleActionFailureV1> {
+        self.db_read_only()
+            .tab_schedule_action_failure()
+            .schedule_id()
+            .find(id)
+    }
+
     fn schedule_find(&self, id: u32) -> Result<ScheduleV1, String> {
         let Some(schedule) = self.db_read_only().tab_schedule().id().find(id) else {
             return Err("Leaderboard not found!".into());

@@ -7,6 +7,8 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub struct ScheduleActionFailureV1 {
+    pub schedule_id: u32,
+    pub competition_id: u32,
     pub cutoff: __sdk::Timestamp,
     pub error: String,
 }
@@ -14,3 +16,45 @@ pub struct ScheduleActionFailureV1 {
 impl __sdk::InModule for ScheduleActionFailureV1 {
     type Module = super::RemoteModule;
 }
+
+/// Column accessor struct for the table `ScheduleActionFailureV1`.
+///
+/// Provides typed access to columns for query building.
+pub struct ScheduleActionFailureV1Cols {
+    pub schedule_id: __sdk::__query_builder::Col<ScheduleActionFailureV1, u32>,
+    pub competition_id: __sdk::__query_builder::Col<ScheduleActionFailureV1, u32>,
+    pub cutoff: __sdk::__query_builder::Col<ScheduleActionFailureV1, __sdk::Timestamp>,
+    pub error: __sdk::__query_builder::Col<ScheduleActionFailureV1, String>,
+}
+
+impl __sdk::__query_builder::HasCols for ScheduleActionFailureV1 {
+    type Cols = ScheduleActionFailureV1Cols;
+    fn cols(table_name: &'static str) -> Self::Cols {
+        ScheduleActionFailureV1Cols {
+            schedule_id: __sdk::__query_builder::Col::new(table_name, "schedule_id"),
+            competition_id: __sdk::__query_builder::Col::new(table_name, "competition_id"),
+            cutoff: __sdk::__query_builder::Col::new(table_name, "cutoff"),
+            error: __sdk::__query_builder::Col::new(table_name, "error"),
+        }
+    }
+}
+
+/// Indexed column accessor struct for the table `ScheduleActionFailureV1`.
+///
+/// Provides typed access to indexed columns for query building.
+pub struct ScheduleActionFailureV1IxCols {
+    pub competition_id: __sdk::__query_builder::IxCol<ScheduleActionFailureV1, u32>,
+    pub schedule_id: __sdk::__query_builder::IxCol<ScheduleActionFailureV1, u32>,
+}
+
+impl __sdk::__query_builder::HasIxCols for ScheduleActionFailureV1 {
+    type IxCols = ScheduleActionFailureV1IxCols;
+    fn ix_cols(table_name: &'static str) -> Self::IxCols {
+        ScheduleActionFailureV1IxCols {
+            competition_id: __sdk::__query_builder::IxCol::new(table_name, "competition_id"),
+            schedule_id: __sdk::__query_builder::IxCol::new(table_name, "schedule_id"),
+        }
+    }
+}
+
+impl __sdk::__query_builder::CanBeLookupTable for ScheduleActionFailureV1 {}

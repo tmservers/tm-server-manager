@@ -51,6 +51,7 @@ pub mod competition_role_member_type;
 pub mod competition_role_members_table;
 pub mod competition_role_type;
 pub mod competition_roles_table;
+pub mod competition_schedule_failures_table;
 pub mod competition_schedules_table;
 pub mod competition_server_type;
 pub mod competition_servers_table;
@@ -490,6 +491,7 @@ pub use competition_role_member_type::CompetitionRoleMember;
 pub use competition_role_members_table::*;
 pub use competition_role_type::CompetitionRole;
 pub use competition_roles_table::*;
+pub use competition_schedule_failures_table::*;
 pub use competition_schedules_table::*;
 pub use competition_server_type::CompetitionServer;
 pub use competition_servers_table::*;
@@ -2233,6 +2235,7 @@ pub struct DbUpdate {
     competition_registrations: __sdk::TableUpdate<Registration>,
     competition_role_members: __sdk::TableUpdate<CompetitionRoleMember>,
     competition_roles: __sdk::TableUpdate<CompetitionRole>,
+    competition_schedule_failures: __sdk::TableUpdate<ScheduleActionFailureV1>,
     competition_schedules: __sdk::TableUpdate<ScheduleV1>,
     competition_servers: __sdk::TableUpdate<ServerV1>,
     competition_shared_configs: __sdk::TableUpdate<RawServerConfigV2>,
@@ -2358,6 +2361,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "competition_roles" => db_update
                     .competition_roles
                     .append(competition_roles_table::parse_table_update(table_update)?),
+                "competition_schedule_failures" => db_update.competition_schedule_failures.append(
+                    competition_schedule_failures_table::parse_table_update(table_update)?,
+                ),
                 "competition_schedules" => db_update.competition_schedules.append(
                     competition_schedules_table::parse_table_update(table_update)?,
                 ),
@@ -2604,6 +2610,10 @@ impl __sdk::DbUpdate for DbUpdate {
         );
         diff.competition_roles = cache
             .apply_diff_to_table::<CompetitionRole>("competition_roles", &self.competition_roles);
+        diff.competition_schedule_failures = cache.apply_diff_to_table::<ScheduleActionFailureV1>(
+            "competition_schedule_failures",
+            &self.competition_schedule_failures,
+        );
         diff.competition_schedules = cache.apply_diff_to_table::<ScheduleV1>(
             "competition_schedules",
             &self.competition_schedules,
@@ -2778,6 +2788,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "competition_roles" => db_update
                     .competition_roles
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "competition_schedule_failures" => db_update
+                    .competition_schedule_failures
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "competition_schedules" => db_update
                     .competition_schedules
@@ -2987,6 +3000,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "competition_roles" => db_update
                     .competition_roles
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "competition_schedule_failures" => db_update
+                    .competition_schedule_failures
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "competition_schedules" => db_update
                     .competition_schedules
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -3153,6 +3169,7 @@ pub struct AppliedDiff<'r> {
     competition_registrations: __sdk::TableAppliedDiff<'r, Registration>,
     competition_role_members: __sdk::TableAppliedDiff<'r, CompetitionRoleMember>,
     competition_roles: __sdk::TableAppliedDiff<'r, CompetitionRole>,
+    competition_schedule_failures: __sdk::TableAppliedDiff<'r, ScheduleActionFailureV1>,
     competition_schedules: __sdk::TableAppliedDiff<'r, ScheduleV1>,
     competition_servers: __sdk::TableAppliedDiff<'r, ServerV1>,
     competition_shared_configs: __sdk::TableAppliedDiff<'r, RawServerConfigV2>,
@@ -3317,6 +3334,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<CompetitionRole>(
             "competition_roles",
             &self.competition_roles,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<ScheduleActionFailureV1>(
+            "competition_schedule_failures",
+            &self.competition_schedule_failures,
             event,
         );
         callbacks.invoke_table_row_callbacks::<ScheduleV1>(
@@ -4184,6 +4206,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         competition_registrations_table::register_table(client_cache);
         competition_role_members_table::register_table(client_cache);
         competition_roles_table::register_table(client_cache);
+        competition_schedule_failures_table::register_table(client_cache);
         competition_schedules_table::register_table(client_cache);
         competition_servers_table::register_table(client_cache);
         competition_shared_configs_table::register_table(client_cache);
