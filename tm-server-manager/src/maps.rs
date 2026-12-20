@@ -2,17 +2,17 @@ use spacetimedb::{Table, table};
 
 #[table(accessor=tab_tm_map, vis_private)]
 pub struct TabTmMap {
-    name: String,
+    pub(crate) name: String,
     #[unique]
     pub uid: String,
     #[auto_inc]
     #[primary_key]
     pub id: u32,
-    author_user_id: u32,
-    author_time: u32,
-    gold_time: u32,
-    silver_time: u32,
-    bronze_time: u32,
+    pub(crate) author_user_id: u32,
+    pub(crate) author_time: u32,
+    pub(crate) gold_time: u32,
+    pub(crate) silver_time: u32,
+    pub(crate) bronze_time: u32,
     internal: bool,
 }
 

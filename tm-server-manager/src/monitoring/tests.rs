@@ -55,6 +55,84 @@ pub(crate) fn setup(world: &World, limit: u32, interval: u32) -> u32 {
 }
 
 #[test]
+fn bronze_fallback_includes_empty_maps_and_players_without_records() {
+    use crate::pipeline::{
+        evaluate_steps,
+        steps::script::{LbScriptOutput, LbScriptSettings},
+    };
+    let world = World::new();
+    let id = setup(&world, 100, 60);
+    let monitor = NodeHandle::MonitoringV1(id);
+    world.as_owner(|ctx| {
+        monitoring_pause(ctx, id)?;
+        monitoring_unconfigure(ctx, id)?;
+        for i in 1..25 {
+            let map = ctx.tm_map_insert(TabTmMap::new(
+                format!("Map {i}"),
+                format!("map{i}"),
+                1,
+                40000,
+                45000,
+                50000,
+                60000 + i,
+            ))?;
+            ctx.db.tab_monitoring_target().insert(MonitoringTargetV1 {
+                id: 0,
+                monitoring_id: id,
+                map_id: map.id,
+                limit: 100,
+                interval_seconds: 60,
+            });
+        }
+        monitoring_configured(ctx, id)
+    });
+    let board = world.finished_leaderboard("Tournament");
+    world.feed(board, monitor, vec![]);
+    let view = world.test.anonymous_view_context();
+    let cx = LbContext::new(&view, board);
+    assert_eq!(cx.monitored_map_ids().len(), 25);
+    assert_eq!(cx.monitored_map_ids(), cx.at(monitor).monitored_map_ids());
+    let mut entries = view.node_resolve_output_data(monitor).unwrap();
+    let player = entries[0].user_id;
+    let register = |id| LbEntry::new(id, LbEntryKind::Standing, 1, NodeHandle::RegistrationV1(1));
+    entries.extend([register(player), register(player + 1)]);
+    let script = |source: String| {
+        LbSettingsV3::Script(LbScriptSettings {
+            source,
+            output: LbScriptOutput::Standings,
+        })
+    };
+    let source = include_str!("../../../tm-server-manager-book/src/bronze_fallback.rhai");
+    let rows = evaluate_steps(&cx, &[script(source.into())], entries.clone()).unwrap();
+    // The first map's real 53145 is slower than bronze (53000). Never cap a driven time.
+    let baseline = 53000 + 24 * 60000 + 300;
+    assert_eq!(
+        rows.iter()
+            .map(|r| (r.user_id, r.time, r.position))
+            .collect::<Vec<_>>(),
+        vec![(player + 1, baseline, 1), (player, baseline + 145, 2)]
+    );
+    let mut fast = entries[0];
+    fast.user_id = player + 2;
+    fast.time = 50000;
+    entries.push(fast);
+    let rows = evaluate_steps(&cx, &[script(source.into())], entries.clone()).unwrap();
+    assert_eq!((rows[0].user_id, rows[0].time), (player + 2, baseline - 3000));
+    entries.remove(1);
+    let rows = evaluate_steps(
+        &cx,
+        &[script(source.replace(
+            "registered_only = false",
+            "registered_only = true",
+        ))],
+        entries,
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].user_id, player + 1);
+}
+
+#[test]
 fn shared_scans_and_pipeline_keep_achievement_time() {
     let world = World::new();
     let full = setup(&world, 0, 300);
