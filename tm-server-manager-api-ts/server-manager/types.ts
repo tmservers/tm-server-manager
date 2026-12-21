@@ -1716,6 +1716,18 @@ export const NodeHandle = __t.enum("NodeHandle", {
 });
 export type NodeHandle = __Infer<typeof NodeHandle>;
 
+export const NodeLeaderboardV1 = __t.object("NodeLeaderboardV1", {
+  get node() {
+    return NodeHandle;
+  },
+  kind: __t.string(),
+  get entries() {
+    return __t.array(LbEntry);
+  },
+  error: __t.option(__t.string()),
+});
+export type NodeLeaderboardV1 = __Infer<typeof NodeLeaderboardV1>;
+
 export const NodePositionUpdate = __t.object("NodePositionUpdate", {
   get node() {
     return NodeHandle;

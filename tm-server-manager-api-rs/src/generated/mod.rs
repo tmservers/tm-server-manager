@@ -217,6 +217,7 @@ pub mod match_round_player_ext_type;
 pub mod match_round_player_set_position_manual_reducer;
 pub mod match_round_player_set_score_manual_reducer;
 pub mod match_round_player_type;
+pub mod match_round_replay_data_table;
 pub mod match_round_replay_procedure;
 pub mod match_round_replay_time_type;
 pub mod match_round_replay_type;
@@ -284,6 +285,8 @@ pub mod node_leaderboard_input_procedure;
 pub mod node_leaderboard_output_at_procedure;
 pub mod node_leaderboard_output_procedure;
 pub mod node_leaderboard_output_raw_procedure;
+pub mod node_leaderboard_table;
+pub mod node_leaderboard_v_1_type;
 pub mod node_name_edit_reducer;
 pub mod node_position_update_type;
 pub mod node_start_failure_type;
@@ -658,6 +661,7 @@ pub use match_round_player_ext_type::MatchRoundPlayerExt;
 pub use match_round_player_set_position_manual_reducer::match_round_player_set_position_manual;
 pub use match_round_player_set_score_manual_reducer::match_round_player_set_score_manual;
 pub use match_round_player_type::MatchRoundPlayer;
+pub use match_round_replay_data_table::*;
 pub use match_round_replay_procedure::match_round_replay;
 pub use match_round_replay_time_type::MatchRoundReplayTime;
 pub use match_round_replay_type::MatchRoundReplay;
@@ -725,6 +729,8 @@ pub use node_leaderboard_input_procedure::node_leaderboard_input;
 pub use node_leaderboard_output_at_procedure::node_leaderboard_output_at;
 pub use node_leaderboard_output_procedure::node_leaderboard_output;
 pub use node_leaderboard_output_raw_procedure::node_leaderboard_output_raw;
+pub use node_leaderboard_table::*;
+pub use node_leaderboard_v_1_type::NodeLeaderboardV1;
 pub use node_name_edit_reducer::node_name_edit;
 pub use node_position_update_type::NodePositionUpdate;
 pub use node_start_failure_type::NodeStartFailure;
@@ -2258,6 +2264,7 @@ pub struct DbUpdate {
     match_entrants_preview: __sdk::TableUpdate<MatchEntrant>,
     match_map: __sdk::TableUpdate<TabTmMap>,
     match_race_laps: __sdk::TableUpdate<MatchRaceLap>,
+    match_round_replay_data: __sdk::TableUpdate<MatchRoundReplay>,
     match_state: __sdk::TableUpdate<MatchState>,
     monitoring_maps: __sdk::TableUpdate<TabTmMap>,
     monitoring_targets: __sdk::TableUpdate<MonitoringTargetV1>,
@@ -2271,6 +2278,7 @@ pub struct DbUpdate {
     my_server_manialinks: __sdk::TableUpdate<ServerManialink>,
     my_team_invites: __sdk::TableUpdate<TeamInvite>,
     my_user: __sdk::TableUpdate<UserV1>,
+    node_leaderboard: __sdk::TableUpdate<NodeLeaderboardV1>,
     project_competition_descendants: __sdk::TableUpdate<CompetitionV1>,
     raw_server_permitted_players: __sdk::TableUpdate<PermittedPlayer>,
     raw_server_player_destination: __sdk::TableUpdate<PlayerDestination>,
@@ -2427,6 +2435,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "match_race_laps" => db_update
                     .match_race_laps
                     .append(match_race_laps_table::parse_table_update(table_update)?),
+                "match_round_replay_data" => db_update.match_round_replay_data.append(
+                    match_round_replay_data_table::parse_table_update(table_update)?,
+                ),
                 "match_state" => db_update
                     .match_state
                     .append(match_state_table::parse_table_update(table_update)?),
@@ -2466,6 +2477,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "my_user" => db_update
                     .my_user
                     .append(my_user_table::parse_table_update(table_update)?),
+                "node_leaderboard" => db_update
+                    .node_leaderboard
+                    .append(node_leaderboard_table::parse_table_update(table_update)?),
                 "project_competition_descendants" => {
                     db_update.project_competition_descendants.append(
                         project_competition_descendants_table::parse_table_update(table_update)?,
@@ -2667,6 +2681,10 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.match_map = cache.apply_diff_to_table::<TabTmMap>("match_map", &self.match_map);
         diff.match_race_laps =
             cache.apply_diff_to_table::<MatchRaceLap>("match_race_laps", &self.match_race_laps);
+        diff.match_round_replay_data = cache.apply_diff_to_table::<MatchRoundReplay>(
+            "match_round_replay_data",
+            &self.match_round_replay_data,
+        );
         diff.match_state =
             cache.apply_diff_to_table::<MatchState>("match_state", &self.match_state);
         diff.monitoring_maps =
@@ -2699,6 +2717,8 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.my_team_invites =
             cache.apply_diff_to_table::<TeamInvite>("my_team_invites", &self.my_team_invites);
         diff.my_user = cache.apply_diff_to_table::<UserV1>("my_user", &self.my_user);
+        diff.node_leaderboard = cache
+            .apply_diff_to_table::<NodeLeaderboardV1>("node_leaderboard", &self.node_leaderboard);
         diff.project_competition_descendants = cache.apply_diff_to_table::<CompetitionV1>(
             "project_competition_descendants",
             &self.project_competition_descendants,
@@ -2860,6 +2880,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "match_race_laps" => db_update
                     .match_race_laps
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "match_round_replay_data" => db_update
+                    .match_round_replay_data
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "match_state" => db_update
                     .match_state
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2898,6 +2921,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "my_user" => db_update
                     .my_user
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "node_leaderboard" => db_update
+                    .node_leaderboard
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "project_competition_descendants" => db_update
                     .project_competition_descendants
@@ -3074,6 +3100,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "match_race_laps" => db_update
                     .match_race_laps
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "match_round_replay_data" => db_update
+                    .match_round_replay_data
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "match_state" => db_update
                     .match_state
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -3112,6 +3141,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "my_user" => db_update
                     .my_user
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "node_leaderboard" => db_update
+                    .node_leaderboard
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "project_competition_descendants" => db_update
                     .project_competition_descendants
@@ -3204,6 +3236,7 @@ pub struct AppliedDiff<'r> {
     match_entrants_preview: __sdk::TableAppliedDiff<'r, MatchEntrant>,
     match_map: __sdk::TableAppliedDiff<'r, TabTmMap>,
     match_race_laps: __sdk::TableAppliedDiff<'r, MatchRaceLap>,
+    match_round_replay_data: __sdk::TableAppliedDiff<'r, MatchRoundReplay>,
     match_state: __sdk::TableAppliedDiff<'r, MatchState>,
     monitoring_maps: __sdk::TableAppliedDiff<'r, TabTmMap>,
     monitoring_targets: __sdk::TableAppliedDiff<'r, MonitoringTargetV1>,
@@ -3217,6 +3250,7 @@ pub struct AppliedDiff<'r> {
     my_server_manialinks: __sdk::TableAppliedDiff<'r, ServerManialink>,
     my_team_invites: __sdk::TableAppliedDiff<'r, TeamInvite>,
     my_user: __sdk::TableAppliedDiff<'r, UserV1>,
+    node_leaderboard: __sdk::TableAppliedDiff<'r, NodeLeaderboardV1>,
     project_competition_descendants: __sdk::TableAppliedDiff<'r, CompetitionV1>,
     raw_server_permitted_players: __sdk::TableAppliedDiff<'r, PermittedPlayer>,
     raw_server_player_destination: __sdk::TableAppliedDiff<'r, PlayerDestination>,
@@ -3444,6 +3478,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.match_race_laps,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<MatchRoundReplay>(
+            "match_round_replay_data",
+            &self.match_round_replay_data,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<MatchState>("match_state", &self.match_state, event);
         callbacks.invoke_table_row_callbacks::<TabTmMap>(
             "monitoring_maps",
@@ -3497,6 +3536,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<UserV1>("my_user", &self.my_user, event);
+        callbacks.invoke_table_row_callbacks::<NodeLeaderboardV1>(
+            "node_leaderboard",
+            &self.node_leaderboard,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<CompetitionV1>(
             "project_competition_descendants",
             &self.project_competition_descendants,
@@ -4247,6 +4291,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         match_entrants_preview_table::register_table(client_cache);
         match_map_table::register_table(client_cache);
         match_race_laps_table::register_table(client_cache);
+        match_round_replay_data_table::register_table(client_cache);
         match_state_table::register_table(client_cache);
         monitoring_maps_table::register_table(client_cache);
         monitoring_targets_table::register_table(client_cache);
@@ -4260,6 +4305,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         my_server_manialinks_table::register_table(client_cache);
         my_team_invites_table::register_table(client_cache);
         my_user_table::register_table(client_cache);
+        node_leaderboard_table::register_table(client_cache);
         project_competition_descendants_table::register_table(client_cache);
         raw_server_permitted_players_table::register_table(client_cache);
         raw_server_player_destination_table::register_table(client_cache);

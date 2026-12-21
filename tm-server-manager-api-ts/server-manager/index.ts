@@ -202,6 +202,7 @@ import MatchEntrantsRow from "./match_entrants_table";
 import MatchEntrantsPreviewRow from "./match_entrants_preview_table";
 import MatchMapRow from "./match_map_table";
 import MatchRaceLapsRow from "./match_race_laps_table";
+import MatchRoundReplayDataRow from "./match_round_replay_data_table";
 import MatchStateRow from "./match_state_table";
 import MonitoringMapsRow from "./monitoring_maps_table";
 import MonitoringTargetsRow from "./monitoring_targets_table";
@@ -215,6 +216,7 @@ import MyRawServersRow from "./my_raw_servers_table";
 import MyServerManialinksRow from "./my_server_manialinks_table";
 import MyTeamInvitesRow from "./my_team_invites_table";
 import MyUserRow from "./my_user_table";
+import NodeLeaderboardRow from "./node_leaderboard_table";
 import ProjectCompetitionDescendantsRow from "./project_competition_descendants_table";
 import RawServerPermittedPlayersRow from "./raw_server_permitted_players_table";
 import RawServerPlayerDestinationRow from "./raw_server_player_destination_table";
@@ -586,6 +588,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MatchRaceLapsRow),
+  matchRoundReplayData: __table({
+    name: 'match_round_replay_data',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MatchRoundReplayDataRow),
   matchState: __table({
     name: 'match_state',
     indexes: [
@@ -677,6 +686,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyUserRow),
+  nodeLeaderboard: __table({
+    name: 'node_leaderboard',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NodeLeaderboardRow),
   projectCompetitionDescendants: __table({
     name: 'project_competition_descendants',
     indexes: [
@@ -956,6 +972,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "match_map": Omit<typeof tablesSchema.schemaType.tables["matchMap"], "accessorName"> & { readonly accessorName: "match_map" };
     /** @deprecated Use `matchRaceLaps` instead. This alias will be removed in the next major version. */
     readonly "match_race_laps": Omit<typeof tablesSchema.schemaType.tables["matchRaceLaps"], "accessorName"> & { readonly accessorName: "match_race_laps" };
+    /** @deprecated Use `matchRoundReplayData` instead. This alias will be removed in the next major version. */
+    readonly "match_round_replay_data": Omit<typeof tablesSchema.schemaType.tables["matchRoundReplayData"], "accessorName"> & { readonly accessorName: "match_round_replay_data" };
     /** @deprecated Use `matchState` instead. This alias will be removed in the next major version. */
     readonly "match_state": Omit<typeof tablesSchema.schemaType.tables["matchState"], "accessorName"> & { readonly accessorName: "match_state" };
     /** @deprecated Use `monitoringMaps` instead. This alias will be removed in the next major version. */
@@ -982,6 +1000,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "my_team_invites": Omit<typeof tablesSchema.schemaType.tables["myTeamInvites"], "accessorName"> & { readonly accessorName: "my_team_invites" };
     /** @deprecated Use `myUser` instead. This alias will be removed in the next major version. */
     readonly "my_user": Omit<typeof tablesSchema.schemaType.tables["myUser"], "accessorName"> & { readonly accessorName: "my_user" };
+    /** @deprecated Use `nodeLeaderboard` instead. This alias will be removed in the next major version. */
+    readonly "node_leaderboard": Omit<typeof tablesSchema.schemaType.tables["nodeLeaderboard"], "accessorName"> & { readonly accessorName: "node_leaderboard" };
     /** @deprecated Use `projectCompetitionDescendants` instead. This alias will be removed in the next major version. */
     readonly "project_competition_descendants": Omit<typeof tablesSchema.schemaType.tables["projectCompetitionDescendants"], "accessorName"> & { readonly accessorName: "project_competition_descendants" };
     /** @deprecated Use `rawServerPermittedPlayers` instead. This alias will be removed in the next major version. */
@@ -1005,7 +1025,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.13.0" as const,
   },
   tables: tablesSchema.schemaType.tables as __SchemaWithTableAccessorAliases["tables"],
-  viewsWithArgs: ["competition", "competition_available_server_pool", "competition_competitions", "competition_connections", "competition_connections_data", "competition_inputs", "competition_leaderboard_completions", "competition_leaderboards", "competition_manialinks", "competition_match_configs", "competition_matches", "competition_members", "competition_monitorings", "competition_nadeo_account", "competition_node_positions", "competition_node_start_failures", "competition_occupied_servers", "competition_output", "competition_raw_servers", "competition_registrations", "competition_role_members", "competition_roles", "competition_schedule_failures", "competition_schedules", "competition_servers", "competition_shared_configs", "manialink_revisions", "map_leaderboard_at", "map_player_records", "map_record_history", "map_records", "map_scan_coverage", "match_by_id", "match_chat", "match_driver_standings", "match_driver_state", "match_driver_team_standings", "match_entrants", "match_entrants_preview", "match_map", "match_race_laps", "match_state", "monitoring_maps", "monitoring_targets", "my_competition_permissions", "registration_players", "registration_teams", "team_invites", "team_members"],
+  viewsWithArgs: ["competition", "competition_available_server_pool", "competition_competitions", "competition_connections", "competition_connections_data", "competition_inputs", "competition_leaderboard_completions", "competition_leaderboards", "competition_manialinks", "competition_match_configs", "competition_matches", "competition_members", "competition_monitorings", "competition_nadeo_account", "competition_node_positions", "competition_node_start_failures", "competition_occupied_servers", "competition_output", "competition_raw_servers", "competition_registrations", "competition_role_members", "competition_roles", "competition_schedule_failures", "competition_schedules", "competition_servers", "competition_shared_configs", "manialink_revisions", "map_leaderboard_at", "map_player_records", "map_record_history", "map_records", "map_scan_coverage", "match_by_id", "match_chat", "match_driver_standings", "match_driver_state", "match_driver_team_standings", "match_entrants", "match_entrants_preview", "match_map", "match_race_laps", "match_round_replay_data", "match_state", "monitoring_maps", "monitoring_targets", "my_competition_permissions", "node_leaderboard", "registration_players", "registration_teams", "team_invites", "team_members"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<
@@ -1060,6 +1080,7 @@ const tableAccessorAliases = {
   "match_entrants_preview": "matchEntrantsPreview",
   "match_map": "matchMap",
   "match_race_laps": "matchRaceLaps",
+  "match_round_replay_data": "matchRoundReplayData",
   "match_state": "matchState",
   "monitoring_maps": "monitoringMaps",
   "monitoring_targets": "monitoringTargets",
@@ -1073,6 +1094,7 @@ const tableAccessorAliases = {
   "my_server_manialinks": "myServerManialinks",
   "my_team_invites": "myTeamInvites",
   "my_user": "myUser",
+  "node_leaderboard": "nodeLeaderboard",
   "project_competition_descendants": "projectCompetitionDescendants",
   "raw_server_permitted_players": "rawServerPermittedPlayers",
   "raw_server_player_destination": "rawServerPlayerDestination",
@@ -1190,6 +1212,8 @@ export type DbView = __DbViewBase & {
   readonly "match_map": __DbViewBase["matchMap"];
   /** @deprecated Use `matchRaceLaps` instead. This alias will be removed in the next major version. */
   readonly "match_race_laps": __DbViewBase["matchRaceLaps"];
+  /** @deprecated Use `matchRoundReplayData` instead. This alias will be removed in the next major version. */
+  readonly "match_round_replay_data": __DbViewBase["matchRoundReplayData"];
   /** @deprecated Use `matchState` instead. This alias will be removed in the next major version. */
   readonly "match_state": __DbViewBase["matchState"];
   /** @deprecated Use `monitoringMaps` instead. This alias will be removed in the next major version. */
@@ -1216,6 +1240,8 @@ export type DbView = __DbViewBase & {
   readonly "my_team_invites": __DbViewBase["myTeamInvites"];
   /** @deprecated Use `myUser` instead. This alias will be removed in the next major version. */
   readonly "my_user": __DbViewBase["myUser"];
+  /** @deprecated Use `nodeLeaderboard` instead. This alias will be removed in the next major version. */
+  readonly "node_leaderboard": __DbViewBase["nodeLeaderboard"];
   /** @deprecated Use `projectCompetitionDescendants` instead. This alias will be removed in the next major version. */
   readonly "project_competition_descendants": __DbViewBase["projectCompetitionDescendants"];
   /** @deprecated Use `rawServerPermittedPlayers` instead. This alias will be removed in the next major version. */
@@ -1324,6 +1350,8 @@ export type Tables = __TablesBase & {
   readonly "match_map": __TablesBase["matchMap"];
   /** @deprecated Use `matchRaceLaps` instead. This alias will be removed in the next major version. */
   readonly "match_race_laps": __TablesBase["matchRaceLaps"];
+  /** @deprecated Use `matchRoundReplayData` instead. This alias will be removed in the next major version. */
+  readonly "match_round_replay_data": __TablesBase["matchRoundReplayData"];
   /** @deprecated Use `matchState` instead. This alias will be removed in the next major version. */
   readonly "match_state": __TablesBase["matchState"];
   /** @deprecated Use `monitoringMaps` instead. This alias will be removed in the next major version. */
@@ -1350,6 +1378,8 @@ export type Tables = __TablesBase & {
   readonly "my_team_invites": __TablesBase["myTeamInvites"];
   /** @deprecated Use `myUser` instead. This alias will be removed in the next major version. */
   readonly "my_user": __TablesBase["myUser"];
+  /** @deprecated Use `nodeLeaderboard` instead. This alias will be removed in the next major version. */
+  readonly "node_leaderboard": __TablesBase["nodeLeaderboard"];
   /** @deprecated Use `projectCompetitionDescendants` instead. This alias will be removed in the next major version. */
   readonly "project_competition_descendants": __TablesBase["projectCompetitionDescendants"];
   /** @deprecated Use `rawServerPermittedPlayers` instead. This alias will be removed in the next major version. */

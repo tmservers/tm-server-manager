@@ -647,13 +647,54 @@ fn node_name_edit(ctx: &ReducerContext, node: NodeHandle, name: String) -> Resul
 
 /// What a node outputs and gets is part of its competition, only its members read it.
 /// Evaluating it runs the scripts of its steps, so nobody else gets to make it run either.
-fn member_of_node<Db: spacetimedb::CtxDbRead + spacetimedb::CtxWithSender>(
+pub(crate) fn member_of_node<Db: spacetimedb::CtxDbRead + spacetimedb::CtxWithSender>(
     ctx: &Db,
     node: NodeHandle,
 ) -> Result<(), String> {
     let parent = ctx.node_get_parent(node)?;
     ctx.auth_builder(parent).authorize()?;
     Ok(())
+}
+
+/// A single snapshot preserves pipeline order and repeated entries. The client
+/// cache can contain subscriptions to several nodes and kinds simultaneously.
+#[derive(SpacetimeType)]
+pub(crate) struct NodeLeaderboardV1 {
+    node: NodeHandle,
+    kind: String,
+    entries: Vec<LbEntry>,
+    error: Option<String>,
+}
+
+#[spacetimedb::view(accessor=node_leaderboard,public)]
+fn node_leaderboard(
+    ctx: &spacetimedb::ViewContext,
+    node_variant: u8,
+    node_id: u32,
+    kind: String,
+) -> Option<NodeLeaderboardV1> {
+    if !(1..=9).contains(&node_variant) {
+        return None;
+    }
+    let node = NodeHandle::combine(node_variant, node_id);
+    member_of_node(ctx, node).ok()?;
+    let cx = LbContext::new(ctx, node);
+    let result = match kind.as_str() {
+        "input" => resolve_input_data(&cx, node),
+        "raw" => resolve_output_data(&cx, node),
+        "standings" => resolve_output_data(&cx, node).and_then(|rows| match_standings(&cx, rows)),
+        _ => return None,
+    };
+    let (entries, error) = match result {
+        Ok(rows) => (rows, None),
+        Err(error) => (Vec::new(), Some(error.to_string())),
+    };
+    Some(NodeLeaderboardV1 {
+        node,
+        kind,
+        entries,
+        error,
+    })
 }
 
 #[procedure]
@@ -779,6 +820,19 @@ mod procedure_tests {
             .try_as_user(&stranger, |_| Ok(()))
             .expect("the stranger connects");
 
+        let owner = world.test.view_context(World::owner_auth());
+        let outsider = world.test.view_context(World::user_auth(&stranger));
+        let (variant, id) = node.split();
+        for kind in ["input", "raw", "standings"] {
+            let result = node_leaderboard(&owner, variant, id, kind.into()).unwrap();
+            assert_eq!(result.node, node);
+            assert_eq!(result.kind, kind);
+            assert!(result.error.is_none());
+            assert!(node_leaderboard(&outsider, variant, id, kind.into()).is_none());
+        }
+        assert!(node_leaderboard(&owner, 0, id, "raw".into()).is_none());
+        assert!(node_leaderboard(&owner, variant, id, "unknown".into()).is_none());
+
         for (name, procedure) in PROCEDURES {
             assert_eq!(
                 call(&world, World::owner_auth(), procedure, node),
@@ -790,6 +844,36 @@ mod procedure_tests {
                 Err("You are not a member of this competition.".into()),
                 "a stranger does not get the {name}"
             );
+        }
+    }
+
+    #[test]
+    fn monitoring_views_follow_improved_records_without_replaying_history() {
+        use crate::record::{MapRecordV1, MapRecordWrite};
+        let world = World::new();
+        let id = crate::monitoring::tests::setup(&world, 100, 60);
+        let (variant, _) = NodeHandle::MonitoringV1(id).split();
+        let read = |kind: &str| {
+            let view = world.test.view_context(World::owner_auth());
+            let row = node_leaderboard(&view, variant, id, kind.into()).unwrap();
+            assert!(row.error.is_none());
+            row.entries
+        };
+        let first = read("raw")[0];
+        assert_eq!(first.time, 53145);
+        world.as_owner(|ctx| {
+            ctx.map_record_insert(MapRecordV1 {
+                map_id: first.map_id,
+                user_id: first.user_id,
+                time: 51000,
+                timestamp: first.timestamp.unwrap() + std::time::Duration::from_secs(1),
+            });
+            Ok(())
+        });
+        for kind in ["raw", "standings"] {
+            let entries = read(kind);
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].time, 51000);
         }
     }
 
