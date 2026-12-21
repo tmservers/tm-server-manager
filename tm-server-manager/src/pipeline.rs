@@ -307,6 +307,10 @@ impl LbEntry {
         self
     }
 
+    pub(crate) fn set_origin(&mut self, node: NodeHandle) {
+        (self.node_variant, self.node_id) = node.split();
+    }
+
     pub(crate) fn get_node(&self) -> NodeHandle {
         NodeHandle::combine(self.node_variant, self.node_id)
     }

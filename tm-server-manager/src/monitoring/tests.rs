@@ -55,12 +55,94 @@ pub(crate) fn setup(world: &World, limit: u32, interval: u32) -> u32 {
 }
 
 #[test]
+fn anonymous_standings_follows_live_inputs_without_disclosing_other_records() {
+    use crate::{
+        competition::node::{node_leaderboard, node_leaderboard_at},
+        leaderboard::competition_leaderboards,
+        test_world::player,
+    };
+    let visitor = player(7);
+    let world = World::new();
+    let first = setup(&world, 100, 60);
+    let second = setup(&world, 100, 60);
+    let board = world.finished_leaderboard("Overall");
+    let downstream = world.finished_leaderboard("Prizes");
+    world.feed(board, NodeHandle::MonitoringV1(first), vec![]);
+    world.feed(board, NodeHandle::MonitoringV1(second), vec![]);
+    world.feed(downstream, board, vec![]);
+    let check = |count: usize| {
+        let ctx = world.test.view_context(World::user_auth(&visitor));
+        assert_eq!(competition_monitorings(&ctx, COMPETITION).len(), count);
+        assert_eq!(
+            competition_leaderboards(&ctx, COMPETITION).len(),
+            if count > 0 { 2 } else { 0 }
+        );
+        for node in [board, downstream] {
+            let before = Timestamp::from_micros_since_unix_epoch(1);
+            assert_eq!(
+                node_leaderboard_at(&ctx, 8, node.split().1, before)
+                    .map(|snapshot| snapshot.standings.entries.len()),
+                (count > 0).then_some(0)
+            );
+            let result = node_leaderboard(&ctx, 8, node.split().1, "standings".into());
+            if let Some(snapshot) = &result {
+                assert!(snapshot.entries.iter().all(|e| e.get_node() == node));
+            }
+            for kind in ["input", "raw"] {
+                assert!(node_leaderboard(&ctx, 8, node.split().1, kind.into()).is_none());
+            }
+            assert_eq!(
+                result.map(|s| s.entries.len()),
+                (count > 0).then_some(count)
+            );
+        }
+        assert!(node_leaderboard(&ctx, 1, 1, "standings".into()).is_none());
+        assert!(node_leaderboard(&ctx, 9, u32::MAX, "standings".into()).is_none());
+    };
+    check(2);
+    world.as_owner(|ctx| monitoring_pause(ctx, second));
+    check(2);
+    world.as_owner(|ctx| monitoring_unconfigure(ctx, second));
+    check(1);
+    world.as_owner(|ctx| monitoring_configured(ctx, second));
+    check(1);
+    {
+        let ctx = world.test.view_context(World::user_auth(&visitor));
+        assert!(node_leaderboard(&ctx, 9, second, "standings".into()).is_none());
+        assert!(node_leaderboard(&ctx, 9, first, "standings".into()).is_some());
+        assert!(monitoring_targets(&ctx, first).is_empty());
+        let owner = world.test.view_context(World::owner_auth());
+        assert_eq!(competition_monitorings(&owner, COMPETITION).len(), 2);
+        assert_eq!(monitoring_maps(&owner, second).len(), 1);
+        assert!(monitoring_maps(&ctx, second).is_empty());
+        assert_eq!(monitoring_maps(&ctx, first).len(), 1);
+        assert_eq!(ctx.node_resolve_output_data(board).unwrap().len(), 2);
+    }
+    world.as_owner(|ctx| {
+        monitoring_pause(ctx, first)?;
+        monitoring_unconfigure(ctx, first)
+    });
+    check(0);
+    world.as_owner(|ctx| monitoring_start(ctx, second));
+    check(1);
+    world.as_owner(|ctx| {
+        ctx.monitoring_begin_finalization(
+            second,
+            Timestamp::from_micros_since_unix_epoch(1658783398000000),
+        )
+    });
+    check(1);
+    world.as_owner(|ctx| monitoring_accept_available(ctx, second));
+    check(1);
+}
+
+#[test]
 fn monitoring_maps_exposes_the_saved_map_and_author_for_this_monitor() {
     use crate::user::UserRead;
 
     let world = World::new();
     let id = setup(&world, 100, 60);
-    let ctx = world.test.anonymous_view_context();
+    let ctx = world.test.view_context(World::owner_auth());
     let maps = monitoring_maps(&ctx, id);
     assert_eq!(maps.len(), 1);
     assert_eq!(maps[0].id, monitoring_targets(&ctx, id)[0].map_id);

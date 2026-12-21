@@ -26,6 +26,7 @@ use crate::{
 #[derive(Clone)]
 pub(crate) struct LbContext {
     db: LocalReadOnly,
+    pub(crate) public_only: bool,
     pub(crate) cutoff: Option<spacetimedb::Timestamp>,
     /// Sources that were live when a pending deadline was requested.
     pub(crate) pending_monitors: Rc<std::collections::BTreeSet<u32>>,
@@ -43,6 +44,7 @@ impl LbContext {
     pub(crate) fn new(ctx: &impl CtxDbRead, origin: NodeHandle) -> Self {
         LbContext {
             db: ctx.db_read_only().clone(),
+            public_only: false,
             cutoff: None,
             monitors: Rc::default(),
             pending_monitors: Rc::default(),
@@ -64,7 +66,13 @@ impl LbContext {
     /// independent of the order in which the graph is evaluated.
     pub(crate) fn monitored_map_ids(&self) -> Vec<u32> {
         let mut maps = Vec::new();
-        let mut collect = |id| maps.extend(self.monitoring_targets(id).map(|t| t.map_id));
+        let mut collect = |id| {
+            if !self.public_only
+                || crate::competition::node::standings_visible(self, NodeHandle::MonitoringV1(id))
+            {
+                maps.extend(self.monitoring_targets(id).map(|t| t.map_id));
+            }
+        };
         if let NodeHandle::MonitoringV1(id) = self.origin {
             collect(id);
         } else {

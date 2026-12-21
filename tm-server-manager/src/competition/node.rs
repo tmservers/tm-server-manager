@@ -561,6 +561,10 @@ fn node_resolve_inputs_inner(
     depending_connections
         .into_iter()
         .map(|depending_connection| {
+            // Preserve slot numbering without running a hidden input's transformation.
+            if ctx.public_only && !standings_visible(ctx, depending_connection.origin()) {
+                return Ok(Vec::new());
+            }
             let lb_entries = node_resolve_output_data_inner(ctx, depending_connection.origin())?;
             connection_resolve_leaderboard(ctx, depending_connection, lb_entries)
         })
@@ -645,8 +649,7 @@ fn node_name_edit(ctx: &ReducerContext, node: NodeHandle, name: String) -> Resul
     ctx.node_name_edit(node, name)
 }
 
-/// What a node outputs and gets is part of its competition, only its members read it.
-/// Evaluating it runs the scripts of its steps, so nobody else gets to make it run either.
+/// Raw inputs, scripts and unrestricted node evaluation require membership.
 pub(crate) fn member_of_node<Db: spacetimedb::CtxDbRead + spacetimedb::CtxWithSender>(
     ctx: &Db,
     node: NodeHandle,
@@ -656,18 +659,95 @@ pub(crate) fn member_of_node<Db: spacetimedb::CtxDbRead + spacetimedb::CtxWithSe
     Ok(())
 }
 
+/// A configured leaderboard has no running state of its own. Follow data inputs
+/// through nested boards and competition bridges, excluding templates and cycles.
+pub(crate) fn standings_visible(db: &impl spacetimedb::CtxDbRead, node: NodeHandle) -> bool {
+    started(db, node, &mut HashMap::new())
+}
+
+fn started(
+    db: &impl spacetimedb::CtxDbRead,
+    node: NodeHandle,
+    seen: &mut HashMap<NodeHandle, bool>,
+) -> bool {
+    use NodeHandle::*;
+    if let Some(value) = seen.get(&node) {
+        return *value;
+    }
+    seen.insert(node, false);
+    let Ok(parent) = db.node_get_parent(node) else {
+        return false;
+    };
+    if db.node_is_template(node) || !db.competition_find(parent).is_ok_and(|c| !c.is_template()) {
+        return false;
+    }
+    let has_input = |target, seen: &mut HashMap<NodeHandle, bool>| {
+        db.connection_origins_of(target)
+            .filter(|c| c.passes_data())
+            .any(|c| started(db, c.origin(), seen))
+    };
+    let value = match node {
+        MonitoringV1(id) => db.monitoring_find(id).is_ok_and(|m| m.started()),
+        LeaderboardV1(id) => {
+            db.leaderboard_find(id).is_ok_and(|l| l.is_configured())
+                && (db.leaderboard_manual_finished(id) == Some(true) || has_input(node, seen))
+        }
+        MatchV1(id) => db.match_find(id).is_some_and(|m| {
+            matches!(
+                m.status(),
+                MatchStatus::Live
+                    | MatchStatus::LiveComitted
+                    | MatchStatus::Ended
+                    | MatchStatus::Recovery
+                    | MatchStatus::RecoveryPreparation
+            )
+        }),
+        RegistrationV1(id) => db.registration_find(id).is_ok_and(|r| r.started()),
+        OutputV1(_) => has_input(node, seen),
+        CompetitionV1(id) => db
+            .outputs_in_parent(id)
+            .next()
+            .is_some_and(|o| started(db, OutputV1(o.id), seen)),
+        InputV1(id) => db
+            .input_find(id)
+            .is_ok_and(|i| has_input(CompetitionV1(i.get_comp_id()), seen)),
+        _ => false,
+    };
+    seen.insert(node, value);
+    value
+}
+
+fn public_results(db: &impl spacetimedb::CtxDbRead, node: NodeHandle) -> bool {
+    matches!(
+        node,
+        NodeHandle::LeaderboardV1(_) | NodeHandle::MonitoringV1(_)
+    ) && standings_visible(db, node)
+}
+
+/// Keep internal origins and evaluation errors out of non-member results.
+fn standings(cx: &LbContext, node: NodeHandle) -> Result<Vec<LbEntry>, LbError> {
+    let rows = resolve_output_data(cx, node)?;
+    let mut entries = match_standings(cx, rows)?;
+    if cx.public_only {
+        for entry in &mut entries {
+            entry.set_origin(node);
+        }
+    }
+    Ok(entries)
+}
+
 /// A single snapshot preserves pipeline order and repeated entries. The client
 /// cache can contain subscriptions to several nodes and kinds simultaneously.
 #[derive(SpacetimeType)]
 pub(crate) struct NodeLeaderboardV1 {
     node: NodeHandle,
     kind: String,
-    entries: Vec<LbEntry>,
+    pub(crate) entries: Vec<LbEntry>,
     error: Option<String>,
 }
 
 #[spacetimedb::view(accessor=node_leaderboard,public)]
-fn node_leaderboard(
+pub(crate) fn node_leaderboard(
     ctx: &spacetimedb::ViewContext,
     node_variant: u8,
     node_id: u32,
@@ -677,16 +757,52 @@ fn node_leaderboard(
         return None;
     }
     let node = NodeHandle::combine(node_variant, node_id);
-    member_of_node(ctx, node).ok()?;
-    let cx = LbContext::new(ctx, node);
+    leaderboard_snapshot(ctx, node, kind, None)
+}
+
+/// Include the requested time in the result so multiple subscriptions can coexist.
+#[derive(SpacetimeType)]
+pub(crate) struct TimedLeaderboard {
+    at: spacetimedb::Timestamp,
+    pub(crate) standings: NodeLeaderboardV1,
+}
+
+#[spacetimedb::view(accessor=node_leaderboard_at,public)]
+pub(crate) fn node_leaderboard_at(
+    ctx: &spacetimedb::ViewContext,
+    node_variant: u8,
+    node_id: u32,
+    at: spacetimedb::Timestamp,
+) -> Option<TimedLeaderboard> {
+    if !matches!(node_variant, 8 | 9) {
+        return None;
+    }
+    let node = NodeHandle::combine(node_variant, node_id);
+    let standings = leaderboard_snapshot(ctx, node, "standings".into(), Some(at))?;
+    Some(TimedLeaderboard { at, standings })
+}
+
+fn leaderboard_snapshot(
+    ctx: &spacetimedb::ViewContext,
+    node: NodeHandle,
+    kind: String,
+    at: Option<spacetimedb::Timestamp>,
+) -> Option<NodeLeaderboardV1> {
+    let mut cx = LbContext::new(ctx, node);
+    cx.public_only = at.is_some() || member_of_node(ctx, node).is_err();
+    cx.cutoff = at;
+    if cx.public_only && (kind != "standings" || !public_results(ctx, node)) {
+        return None;
+    }
     let result = match kind.as_str() {
         "input" => resolve_input_data(&cx, node),
         "raw" => resolve_output_data(&cx, node),
-        "standings" => resolve_output_data(&cx, node).and_then(|rows| match_standings(&cx, rows)),
+        "standings" => standings(&cx, node),
         _ => return None,
     };
     let (entries, error) = match result {
         Ok(rows) => (rows, None),
+        Err(_) if cx.public_only => return None,
         Err(error) => (Vec::new(), Some(error.to_string())),
     };
     Some(NodeLeaderboardV1 {

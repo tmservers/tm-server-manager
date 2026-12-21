@@ -2469,6 +2469,14 @@ export const TimeAttack = __t.object("TimeAttack", {
 });
 export type TimeAttack = __Infer<typeof TimeAttack>;
 
+export const TimedLeaderboard = __t.object("TimedLeaderboard", {
+  at: __t.timestamp(),
+  get standings() {
+    return NodeLeaderboardV1;
+  },
+});
+export type TimedLeaderboard = __Infer<typeof TimedLeaderboard>;
+
 // The tagged union or sum type for the algebraic type `TmMode`.
 export const TmMode = __t.enum("TmMode", {
   Rounds: __t.unit(),

@@ -64,6 +64,10 @@ impl Registration {
         self.status == RegistrationStatus::Ended
     }
 
+    pub(crate) fn started(&self) -> bool {
+        !self.status.before_ongoing()
+    }
+
     pub(crate) fn is_template(&self) -> bool {
         self.template
     }

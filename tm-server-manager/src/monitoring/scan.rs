@@ -6,6 +6,7 @@ use crate::{
     nadeo::{CompetitionNadeoCredentialsV1, Entry, Failure, NadeoAccountWrite},
     record::{MapRecordV1, MapRecordWrite},
 };
+use spacetimedb::AnonymousViewContext;
 use spacetimedb::{ScheduleAt, Timestamp};
 use std::time::Duration;
 

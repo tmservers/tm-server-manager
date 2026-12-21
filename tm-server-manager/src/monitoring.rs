@@ -11,8 +11,8 @@ use crate::{
     user::UserWrite,
 };
 use spacetimedb::{
-    AnonymousViewContext, CtxDbRead, CtxDbWrite, ProcedureContext, ReducerContext, SpacetimeType,
-    Table, Timestamp, Uuid, procedure, reducer, table, view,
+    CtxDbRead, CtxDbWrite, ProcedureContext, ReducerContext, SpacetimeType, Table, Timestamp, Uuid,
+    procedure, reducer, table, view,
 };
 pub(crate) mod scan;
 use scan::{MapScanRead, MapScanUpdate, MapScanWrite};
@@ -43,6 +43,9 @@ pub(crate) struct MonitoringV1 {
 }
 
 impl MonitoringV1 {
+    pub(crate) fn started(&self) -> bool {
+        matches!(self.status, Running | Paused | Finalizing(_) | Finished(_))
+    }
     pub(crate) fn is_configuring(&self) -> bool {
         self.status == Configuring
     }
@@ -205,6 +208,9 @@ impl MonitoringOutput for LbContext {
             {
                 self.cutoff
             }
+            Ok(Finished(at)) if self.public_only && self.cutoff.is_some_and(|t| t < at) => {
+                self.cutoff
+            }
             Ok(Finished(_)) => {
                 return self
                     .db_read_only()
@@ -240,16 +246,39 @@ impl MonitoringOutput for LbContext {
 }
 
 #[view(accessor=competition_monitorings,public)]
-fn competition_monitorings(ctx: &AnonymousViewContext, competition_id: u32) -> Vec<MonitoringV1> {
-    ctx.monitorings_with_competition(competition_id).collect()
+fn competition_monitorings(
+    ctx: &spacetimedb::ViewContext,
+    competition_id: u32,
+) -> Vec<MonitoringV1> {
+    let member = ctx.auth_builder(competition_id).authorize().is_ok();
+    ctx.monitorings_with_competition(competition_id)
+        .filter(|m| {
+            member
+                || crate::competition::node::standings_visible(ctx, NodeHandle::MonitoringV1(m.id))
+        })
+        .collect()
 }
 #[view(accessor=monitoring_targets,public)]
-fn monitoring_targets(ctx: &AnonymousViewContext, monitoring_id: u32) -> Vec<MonitoringTargetV1> {
+fn monitoring_targets(
+    ctx: &spacetimedb::ViewContext,
+    monitoring_id: u32,
+) -> Vec<MonitoringTargetV1> {
+    if crate::competition::node::member_of_node(ctx, NodeHandle::MonitoringV1(monitoring_id))
+        .is_err()
+    {
+        return vec![];
+    }
     ctx.monitoring_targets(monitoring_id).collect()
 }
 
 #[view(accessor=monitoring_maps,public)]
-fn monitoring_maps(ctx: &AnonymousViewContext, monitoring_id: u32) -> Vec<TabTmMap> {
+fn monitoring_maps(ctx: &spacetimedb::ViewContext, monitoring_id: u32) -> Vec<TabTmMap> {
+    let node = NodeHandle::MonitoringV1(monitoring_id);
+    if crate::competition::node::member_of_node(ctx, node).is_err()
+        && !crate::competition::node::standings_visible(ctx, node)
+    {
+        return vec![];
+    }
     ctx.monitoring_targets(monitoring_id)
         .filter_map(|target| ctx.tm_map_find(target.map_id))
         .collect()

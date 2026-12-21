@@ -1,6 +1,6 @@
 use spacetimedb::{
-    AnonymousViewContext, CtxDbRead, ProcedureContext, Query, ReducerContext, SpacetimeType, Table,
-    procedure, reducer, table, view,
+    CtxDbRead, ProcedureContext, ReducerContext, SpacetimeType, Table, ViewContext, procedure,
+    reducer, table, view,
 };
 
 use crate::leaderboard::completion::LeaderboardCompletionRead;
@@ -302,7 +302,13 @@ pub(crate) fn leaderboard_evaluate(
     cx: &LbContext,
     leaderboard_id: u32,
 ) -> Result<Vec<LbEntry>, LbError> {
-    if let Some(rows) = cx.leaderboard_final_result(leaderboard_id) {
+    if !(cx.public_only
+        && cx
+            .cutoff
+            .zip(cx.leaderboard_cutoff(leaderboard_id))
+            .is_some_and(|(t, end)| t < end))
+        && let Some(rows) = cx.leaderboard_final_result(leaderboard_id)
+    {
         return Ok(rows);
     }
     let Some(lb) = cx
@@ -421,11 +427,23 @@ impl<Db: spacetimedb::CtxDbWrite> LeaderboardWrite for Db {
 }
 
 #[view(accessor = competition_leaderboards,public)]
-fn competition_leaderboards(
-    ctx: &AnonymousViewContext,
+pub(crate) fn competition_leaderboards(
+    ctx: &ViewContext,
     competition_id: u32,
-) -> impl Query<LeaderboardV3> {
-    ctx.from
-        .tab_leaderboard_v3()
-        .filter(|r| r.parent_id.eq(competition_id))
+) -> Vec<LeaderboardV3> {
+    let member = ctx.auth_builder(competition_id).authorize().is_ok();
+    ctx.leaderboards_with_competition(competition_id)
+        .filter_map(|mut board| {
+            if !member {
+                if !crate::competition::node::standings_visible(
+                    ctx,
+                    NodeHandle::LeaderboardV1(board.id),
+                ) {
+                    return None;
+                }
+                board.settings.clear();
+            }
+            Some(board)
+        })
+        .collect()
 }

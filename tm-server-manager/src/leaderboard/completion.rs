@@ -36,22 +36,41 @@ struct LeaderboardFinalResultV1 {
 
 #[view(accessor=competition_leaderboard_completions,public)]
 fn competition_leaderboard_completions(
-    ctx: &AnonymousViewContext,
+    ctx: &ViewContext,
     competition_id: u32,
 ) -> Vec<LeaderboardCompletionV1> {
+    let member = ctx.auth_builder(competition_id).authorize().is_ok();
     ctx.db
         .tab_completion()
         .competition_id()
         .filter(competition_id)
+        .filter_map(|mut row| {
+            if !member {
+                if !crate::competition::node::standings_visible(
+                    ctx,
+                    NodeHandle::LeaderboardV1(row.id),
+                ) {
+                    return None;
+                }
+                row.required.clear();
+                row.error = None;
+                row.requested = None;
+            }
+            Some(row)
+        })
         .collect()
 }
 
 pub(crate) trait LeaderboardCompletionRead {
+    fn leaderboard_cutoff(&self, id: u32) -> Option<Timestamp>;
     fn leaderboard_final_result(&self, id: u32) -> Option<Vec<LbEntry>>;
     fn leaderboard_manual_finished(&self, id: u32) -> Option<bool>;
     fn leaderboard_ensure_editable(&self, node: NodeHandle) -> Result<(), String>;
 }
 impl<Db: CtxDbRead> LeaderboardCompletionRead for Db {
+    fn leaderboard_cutoff(&self, id: u32) -> Option<Timestamp> {
+        self.db_read_only().tab_completion().id().find(id)?.cutoff
+    }
     fn leaderboard_final_result(&self, id: u32) -> Option<Vec<LbEntry>> {
         self.db_read_only()
             .tab_final_result()
