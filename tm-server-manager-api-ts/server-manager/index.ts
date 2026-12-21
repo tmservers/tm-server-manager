@@ -129,7 +129,6 @@ import ServerCreateReducer from "./server_create_reducer";
 import ServerMethodCallReducer from "./server_method_call_reducer";
 import ServerMethodResponseReducer from "./server_method_response_reducer";
 import ServerRemoveRawServerReducer from "./server_remove_raw_server_reducer";
-import SetEnvVarReducer from "./set_env_var_reducer";
 import TeamCreateReducer from "./team_create_reducer";
 import TeamDeleteReducer from "./team_delete_reducer";
 import TeamInviteReducer from "./team_invite_reducer";
@@ -856,7 +855,6 @@ const reducersSchema = __reducers(
   __reducerSchema("server_method_call", ServerMethodCallReducer),
   __reducerSchema("server_method_response", ServerMethodResponseReducer),
   __reducerSchema("server_remove_raw_server", ServerRemoveRawServerReducer),
-  __reducerSchema("set_env_var", SetEnvVarReducer),
   __reducerSchema("team_create", TeamCreateReducer),
   __reducerSchema("team_delete", TeamDeleteReducer),
   __reducerSchema("team_invite", TeamInviteReducer),

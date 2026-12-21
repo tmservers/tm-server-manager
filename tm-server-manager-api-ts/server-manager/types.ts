@@ -587,12 +587,6 @@ export const EndTurnStart = __t.object("EndTurnStart", {
 });
 export type EndTurnStart = __Infer<typeof EndTurnStart>;
 
-export const Env = __t.object("Env", {
-  key: __t.string(),
-  value: __t.string(),
-});
-export type Env = __Infer<typeof Env>;
-
 // The tagged union or sum type for the algebraic type `Event`.
 export const Event = __t.enum("Event", {
   get WayPoint() {
@@ -1702,6 +1696,19 @@ export const NadeoTokenPairV1 = __t.object("NadeoTokenPairV1", {
 });
 export type NadeoTokenPairV1 = __Infer<typeof NadeoTokenPairV1>;
 
+export const NameTick = __t.object("NameTick", {
+  id: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type NameTick = __Infer<typeof NameTick>;
+
+export const NameWorker = __t.object("NameWorker", {
+  id: __t.u8(),
+  token: __t.string(),
+  retry: __t.timestamp(),
+});
+export type NameWorker = __Infer<typeof NameWorker>;
+
 // The tagged union or sum type for the algebraic type `NodeHandle`.
 export const NodeHandle = __t.enum("NodeHandle", {
   MatchV1: __t.u32(),
@@ -2604,6 +2611,12 @@ export const UnloadingMapStart = __t.object("UnloadingMapStart", {
   },
 });
 export type UnloadingMapStart = __Infer<typeof UnloadingMapStart>;
+
+export const UnnamedUser = __t.object("UnnamedUser", {
+  userId: __t.u32(),
+  due: __t.timestamp(),
+});
+export type UnnamedUser = __Infer<typeof UnnamedUser>;
 
 export const UserIdentity = __t.object("UserIdentity", {
   identity: __t.identity(),

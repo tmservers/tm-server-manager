@@ -109,7 +109,7 @@ impl std::fmt::Display for Failure {
     }
 }
 
-trait NadeoHttp {
+pub(crate) trait NadeoHttp {
     fn nadeo_send<T: serde::de::DeserializeOwned>(
         &mut self,
         url: String,
@@ -139,27 +139,34 @@ impl NadeoHttp for ProcedureContext {
                     .unwrap_or_default(),
             )
             .map_err(|_| Failure::Other("Invalid Nadeo request".into()))?;
-        let response = self
-            .http
-            .send(request)
-            .map_err(|_| Failure::Other("Nadeo request failed".into()))?;
-        match response.status().as_u16() {
-            200 => {}
-            401 | 403 => return Err(Failure::Auth),
-            429 => {
-                return Err(Failure::Rate(
-                    response
-                        .headers()
-                        .get("retry-after")
-                        .and_then(|v| v.to_str().ok()?.parse().ok())
-                        .unwrap_or(60),
-                ));
-            }
-            code => return Err(Failure::Other(format!("Nadeo HTTP {code}"))),
-        }
-        let mut bytes = response.into_body().into_string_lossy().into_bytes();
-        json::from_slice(&mut bytes).map_err(|_| Failure::Other("Malformed Nadeo response".into()))
+        send_json(self, request)
     }
+}
+
+pub(crate) fn send_json<T: serde::de::DeserializeOwned>(
+    ctx: &mut ProcedureContext,
+    request: Request<String>,
+) -> Result<T, Failure> {
+    let response = ctx
+        .http
+        .send(request)
+        .map_err(|_| Failure::Other("Nadeo request failed".into()))?;
+    match response.status().as_u16() {
+        200 => {}
+        401 | 403 => return Err(Failure::Auth),
+        429 => {
+            return Err(Failure::Rate(
+                response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok()?.parse().ok())
+                    .unwrap_or(60),
+            ));
+        }
+        code => return Err(Failure::Other(format!("Nadeo HTTP {code}"))),
+    }
+    let mut bytes = response.into_body().into_string_lossy().into_bytes();
+    json::from_slice(&mut bytes).map_err(|_| Failure::Other("Malformed Nadeo response".into()))
 }
 trait NadeoAccountAccess {
     fn authorize_nadeo_account(&self, id: u32) -> Result<(), String>;

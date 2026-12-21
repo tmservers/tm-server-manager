@@ -1,6 +1,7 @@
 use spacetimedb::{AnonymousViewContext, Identity, Query, Table, Uuid, ViewContext, table, view};
 
 use crate::authorization::Authorization;
+pub(crate) mod names;
 
 #[table(accessor= tab_user, vis_private)]
 pub struct UserV1 {
@@ -188,8 +189,9 @@ impl<Db: spacetimedb::CtxDbWrite> UserWrite for Db {
     fn user_insert(&self, new_user: UserV1) -> Result<u32, String> {
         let user = self.db().tab_user().account_id().find(new_user.account_id);
         if let Some(mut user) = user {
-            if user.name != new_user.name {
+            if !new_user.name.trim().is_empty() && user.name != new_user.name {
                 log::info!("Username changed: {} -> {}", user.name, new_user.name);
+                names::remove(self, user.id);
                 user.name = new_user.name;
                 let user = self.db().tab_user().id().update(user);
                 return Ok(user.id);
@@ -197,6 +199,9 @@ impl<Db: spacetimedb::CtxDbWrite> UserWrite for Db {
             Ok(user.id)
         } else {
             let user = self.db().tab_user().try_insert(new_user)?;
+            if user.name.trim().is_empty() {
+                names::enqueue(self, user.id);
+            }
             self.db()
                 .tab_user_ids_map()
                 .try_insert(UserIdsMap::new(user.account_id, user.id))?;
@@ -224,10 +229,11 @@ impl<Db: spacetimedb::CtxDbWrite> UserWrite for Db {
 
     fn user_update_name(&self, account_id: Uuid, name: String) {
         if let Some(mut user) = self.db().tab_user().account_id().find(account_id) {
-            if user.name == name {
+            if name.trim().is_empty() || user.name == name {
                 return;
             }
 
+            names::remove(self, user.id);
             user.name = name;
 
             self.db().tab_user().id().update(user);

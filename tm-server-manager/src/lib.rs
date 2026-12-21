@@ -43,6 +43,7 @@ struct SpacetimeAuthClaims {
 
 #[spacetimedb::reducer(client_connected)]
 fn client_connected(ctx: &ReducerContext) -> Result<(), String> {
+    user::names::enable(ctx);
     // If someone tries to connect with a token it needs to be a token from SpacetimeAuth
     // with the Trackmania provider. Otherwise you should connect annonymously.
     if let Some(jwt) = ctx.sender_auth().jwt() {

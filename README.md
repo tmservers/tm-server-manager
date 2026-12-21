@@ -14,6 +14,25 @@ This has a few advantages:
 - `tm-server-manager`: SpacetimeDB module to host and configure Trackmania tournaments in a flexible and as unopinionated interface as possible. 
 - `tm-server-manager-api-{ts|rs|cs}`: Houses the generated types from tm-server-manager in its own package to have a strong versioned dependency for clients developed for the project.
 
+## Trackmania display names
+
+The module reads the optional Trackmania OAuth application credentials
+`NADEO_CLIENT_ID` and `NADEO_CLIENT_SECRET` from SpacetimeDB's module environment.
+Supply both variables in the publishing shell or as repository secrets for
+the release workflow. The dedicated server login used for monitoring is separate.
+Keep the OAuth credentials out of client builds and tracked files.
+
+The first client connection with credentials configured queues all existing
+users whose names are blank. Each new unnamed account joins the same private
+set. The worker requests up to 50 names every five seconds while work remains.
+It retries missing results after an hour and backs off on rate limits.
+A login, game server or successful lookup removes the account from the set.
+When the set empties, scheduling stops. The worker never refreshes known names.
+
+Without credentials, records still ingest and unnamed users retain their
+numeric fallback. After provisioning credentials, reconnect a client and
+verify the public `users` subscription before rolling out the panel update.
+
 # Docker Compose Example to connect a server.
 The simplest way is `tmservers-aio`, one container with the bridge and a Trackmania server.
 The server in it is patched to accept maps over the usual ~7 MB limit.

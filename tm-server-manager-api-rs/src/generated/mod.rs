@@ -104,7 +104,6 @@ pub mod end_round_start_type;
 pub mod end_server_type;
 pub mod end_turn_end_type;
 pub mod end_turn_start_type;
-pub mod env_type;
 pub mod event_raw_server_method_table;
 pub mod event_raw_server_method_type;
 pub mod event_raw_server_state_table;
@@ -278,6 +277,8 @@ pub mod my_server_manialinks_table;
 pub mod my_team_invites_table;
 pub mod my_user_table;
 pub mod nadeo_token_pair_v_1_type;
+pub mod name_tick_type;
+pub mod name_worker_type;
 pub mod node_delete_reducer;
 pub mod node_handle_type;
 pub mod node_leaderboard_at_table;
@@ -389,7 +390,6 @@ pub mod server_options_type;
 pub mod server_remove_raw_server_reducer;
 pub mod server_status_type;
 pub mod server_v_1_type;
-pub mod set_env_var_reducer;
 pub mod skip_outro_type;
 pub mod start_line_type;
 pub mod start_map_type;
@@ -438,6 +438,7 @@ pub mod ui_route_type;
 pub mod ui_value_type;
 pub mod unloading_map_end_type;
 pub mod unloading_map_start_type;
+pub mod unnamed_user_type;
 pub mod unregister_player_reducer;
 pub mod unstable_manual_register_override_players_reducer;
 pub mod unstable_match_chat_message_reducer;
@@ -550,7 +551,6 @@ pub use end_round_start_type::EndRoundStart;
 pub use end_server_type::EndServer;
 pub use end_turn_end_type::EndTurnEnd;
 pub use end_turn_start_type::EndTurnStart;
-pub use env_type::Env;
 pub use event_raw_server_method_table::*;
 pub use event_raw_server_method_type::EventRawServerMethod;
 pub use event_raw_server_state_table::*;
@@ -724,6 +724,8 @@ pub use my_server_manialinks_table::*;
 pub use my_team_invites_table::*;
 pub use my_user_table::*;
 pub use nadeo_token_pair_v_1_type::NadeoTokenPairV1;
+pub use name_tick_type::NameTick;
+pub use name_worker_type::NameWorker;
 pub use node_delete_reducer::node_delete;
 pub use node_handle_type::NodeHandle;
 pub use node_leaderboard_at_table::*;
@@ -835,7 +837,6 @@ pub use server_options_type::ServerOptions;
 pub use server_remove_raw_server_reducer::server_remove_raw_server;
 pub use server_status_type::ServerStatus;
 pub use server_v_1_type::ServerV1;
-pub use set_env_var_reducer::set_env_var;
 pub use skip_outro_type::SkipOutro;
 pub use start_line_type::StartLine;
 pub use start_map_type::StartMap;
@@ -884,6 +885,7 @@ pub use ui_route_type::UiRoute;
 pub use ui_value_type::UiValue;
 pub use unloading_map_end_type::UnloadingMapEnd;
 pub use unloading_map_start_type::UnloadingMapStart;
+pub use unnamed_user_type::UnnamedUser;
 pub use unregister_player_reducer::unregister_player;
 pub use unstable_manual_register_override_players_reducer::unstable_manual_register_override_players;
 pub use unstable_match_chat_message_reducer::unstable_match_chat_message;
@@ -1283,10 +1285,6 @@ pub enum Reducer {
     ServerRemoveRawServer {
         server_id: u32,
     },
-    SetEnvVar {
-        key: String,
-        value: String,
-    },
     TeamCreate {
         registration_id: u32,
         name: String,
@@ -1441,7 +1439,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::ServerMethodCall { .. } => "server_method_call",
             Reducer::ServerMethodResponse { .. } => "server_method_response",
             Reducer::ServerRemoveRawServer { .. } => "server_remove_raw_server",
-            Reducer::SetEnvVar { .. } => "set_env_var",
             Reducer::TeamCreate { .. } => "team_create",
             Reducer::TeamDelete { .. } => "team_delete",
             Reducer::TeamInvite { .. } => "team_invite",
@@ -2125,13 +2122,6 @@ Reducer::MonitoringAcceptAvailable{
                 server_id,
 }             => __sats::bsatn::to_vec(&server_remove_raw_server_reducer::ServerRemoveRawServerArgs {
                 server_id: server_id.clone(),
-}),
-            Reducer::SetEnvVar{
-                key,
-                value,
-}             => __sats::bsatn::to_vec(&set_env_var_reducer::SetEnvVarArgs {
-                key: key.clone(),
-                value: value.clone(),
 }),
             Reducer::TeamCreate{
                 registration_id,
