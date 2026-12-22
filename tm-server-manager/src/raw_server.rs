@@ -412,3 +412,11 @@ pub(crate) fn mode_name(mode: DriverMode) -> String {
         DriverMode::BuiltIn(mode) => BuiltInMode::name(mode),
     }
 }
+
+#[cfg(all(feature = "benchmark", not(feature = "production")))]
+pub(crate) fn bench_server(ctx: &spacetimedb::ReducerContext) {
+    ctx.db.tab_raw_server_identity().insert(RawServerIdentity {
+        identity: ctx.sender(),
+        server_id: 1,
+    });
+}

@@ -58,8 +58,10 @@ calls. Setup and the initial subscription are outside the measured intervals.
   `map_scan_claim`, excluding HTTP and completion checks.
 - `pending` collects waiting leaderboard IDs before and after seeding 1,000
   completed boards and two waiting boards. Publication runs separately in production.
-- `driver` inserts synthetic checkpoint records in one batch, then measures
-  `match_driver_clear`. This excludes driver replay and network delivery.
+- `driver/log` and `driver/clear` isolate bulk log insertion and deletion.
+  The other driver samples run the live endurance record handler with one
+  player and ten passes per lap. After 100 laps the fixture clears the replay
+  cache and compares the first pass with the following warm pass.
 - `records` ingests 100 players per call. It repeats identical records, improves
   every time, then adds fresh players with and without one `users` subscription.
 - `standings` reads the same 100 players after 21 observations each, using

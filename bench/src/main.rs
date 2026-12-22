@@ -213,6 +213,22 @@ fn scenarios(b: &mut Bench) -> Result<()> {
         b.check_rows("tab_match_driver_record", 0)?;
     }
 
+    b.call("bench_driver_start", json!([]))?;
+    b.sample("driver/checkpoint", 9, "bench_driver_pass", |i| json!([i]))?;
+    b.sample("driver/lap-end", 1, "bench_driver_pass", |_| json!([9]))?;
+    b.sample("driver/next-lap", 10, "bench_driver_pass", |i| {
+        json!([10 + i])
+    })?;
+    b.call("bench_driver_verify", json!([20]))?;
+    b.call("bench_driver_prepare_replay", json!([]))?;
+    b.sample("driver/recover/100-laps", 1, "bench_driver_pass", |_| {
+        json!([1000])
+    })?;
+    b.sample("driver/warm/100-laps", 1, "bench_driver_pass", |_| {
+        json!([1001])
+    })?;
+    b.call("bench_driver_verify", json!([1002]))?;
+
     b.call("bench_ingest", json!([0, 0]))?;
     b.sample("records/unchanged", TICKS, "bench_ingest", |_| {
         json!([0, 0])
