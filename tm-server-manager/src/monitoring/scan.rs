@@ -31,15 +31,32 @@ pub(crate) struct MapScanPageV1 {
     last_start: Option<Timestamp>,
     claimed: Timestamp,
     count: u32,
+    #[index(btree)]
     next: Timestamp,
     failures: u32,
     error: Option<String>,
     revision: u64,
     leased_until: Timestamp,
 }
+
+// Keep paused pages outside the due range without losing their scan history.
+fn disabled_schedule() -> Timestamp {
+    Timestamp::from_micros_since_unix_epoch(i64::MAX)
+}
+
 #[view(accessor=map_scan_coverage,public)]
 fn map_scan_coverage(ctx: &AnonymousViewContext, map_id: u32) -> Vec<MapScanPageV1> {
-    ctx.db.tab_scan_page().map_id().filter(map_id).collect()
+    ctx.db
+        .tab_scan_page()
+        .map_id()
+        .filter(map_id)
+        .map(|mut page| {
+            if page.interval_seconds == 0 {
+                page.next = page.last_success.unwrap_or(Timestamp::UNIX_EPOCH);
+            }
+            page
+        })
+        .collect()
 }
 
 pub(super) fn interval(demand: &[(u32, u32)]) -> u32 {
@@ -136,11 +153,18 @@ impl<Db: CtxDbWrite> MapScanWrite for Db {
             page.interval_seconds = interval(&self.map_scan_demand(map, page.offset));
             page.revision += 1;
             page.leased_until = Timestamp::UNIX_EPOCH;
-            let planned = page.last_success.map_or(Timestamp::UNIX_EPOCH, |last| {
-                last + Duration::from_secs(page.interval_seconds.into())
-            });
-            // Replanning a shared map must not postpone an explicit refresh.
-            page.next = page.next.min(planned);
+            page.next = if page.interval_seconds == 0 {
+                disabled_schedule()
+            } else if page.next == disabled_schedule() {
+                // Resume immediately, as before the index.
+                page.last_success.unwrap_or(Timestamp::UNIX_EPOCH)
+            } else {
+                let planned = page.last_success.map_or(Timestamp::UNIX_EPOCH, |last| {
+                    last + Duration::from_secs(page.interval_seconds.into())
+                });
+                // Replanning a shared map must not postpone an explicit refresh.
+                page.next.min(planned)
+            };
             db.tab_scan_page().id().update(page);
         }
         self.map_scan_enable(map, 0);
@@ -155,7 +179,12 @@ impl<Db: CtxDbWrite> MapScanWrite for Db {
         {
             self.map_scan_enable(map, next)
         }
-        if db.tab_scan_page().iter().any(|p| p.interval_seconds != 0) {
+        if db
+            .tab_scan_page()
+            .next()
+            .filter(..disabled_schedule())
+            .any(|p| p.interval_seconds != 0)
+        {
             if db.tab_scan_tick().id().find(1).is_none() {
                 db.tab_scan_tick().insert(MapScanTickV1 {
                     id: 1,
@@ -258,12 +287,21 @@ trait MapScanClaim {
 impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp + spacetimedb::CtxWithRng> MapScanClaim for Db {
     fn map_scan_claim(&self) -> Option<(MapScanPageV1, CompetitionNadeoCredentialsV1, String)> {
         let now = self.timestamp();
-        let mut due: Vec<_> = self
-            .db()
-            .tab_scan_page()
-            .iter()
-            .filter(|p| p.interval_seconds > 0 && p.next <= now && p.leased_until <= now)
-            .collect();
+        let pages = self.db().tab_scan_page();
+        let mut due = Vec::new();
+        // Bound upgrade writes per tick even if many pages were paused before indexing.
+        let mut migrations_left = 100;
+        for mut page in pages.next().filter(..=now) {
+            if page.interval_seconds == 0 {
+                if migrations_left > 0 {
+                    page.next = disabled_schedule();
+                    pages.id().update(page);
+                    migrations_left -= 1;
+                }
+            } else if page.leased_until <= now {
+                due.push(page);
+            }
+        }
         due.sort_unstable_by_key(|p| (p.next, p.id));
         for mut page in due {
             let mut accounts: Vec<_> = self
@@ -314,6 +352,60 @@ mod tests {
     use crate::test_world::World;
 
     #[test]
+    fn paused_pages_leave_the_schedule_and_resume_immediately() {
+        let w = World::new();
+        let id = super::super::tests::setup(&w, 100, 3600);
+        complete_test_page(&w);
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(3_000_000));
+        let map = w.as_owner(|ctx| {
+            assert!(ctx.map_scan_claim().is_none());
+            monitoring_pause(ctx, id)?;
+            let pages = ctx.db.tab_scan_page();
+            assert!(pages.next().filter(..disabled_schedule()).next().is_none());
+            let mut page = pages.iter().next().unwrap();
+            // Simulate a paused page written by the previous module.
+            page.next = page.last_success.unwrap();
+            let map = pages.id().update(page).map_id;
+            assert!(ctx.map_scan_claim().is_none());
+            assert!(pages.next().filter(..disabled_schedule()).next().is_none());
+            Ok(map)
+        });
+        let coverage = map_scan_coverage(&w.test.anonymous_view_context(), map);
+        assert_eq!(coverage[0].next, coverage[0].last_success.unwrap());
+        w.as_owner(|ctx| {
+            monitoring_start(ctx, id)?;
+            assert!(ctx.db.tab_scan_tick().id().find(1).is_some());
+            assert_eq!(ctx.map_scan_claim().unwrap().0.map_id, map);
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn overdue_page_can_be_reclaimed_only_after_its_lease_expires() {
+        let w = World::new();
+        super::super::tests::setup(&w, 100, 60);
+        let first = w.as_owner(|ctx| Ok(ctx.map_scan_claim().unwrap().0));
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(59_000_000));
+        w.as_owner(|ctx| {
+            assert!(ctx.map_scan_claim().is_none());
+            Ok(())
+        });
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(1_000_000));
+        w.as_owner(|ctx| {
+            let retry = ctx.map_scan_claim().unwrap().0;
+            assert_eq!(retry.id, first.id);
+            assert!(retry.revision > first.revision);
+            Ok(())
+        });
+    }
+
+    #[test]
     fn publication_waits_for_a_successful_scan_after_the_cutoff() {
         use crate::{
             competition::node::NodeRead,
@@ -355,9 +447,17 @@ mod tests {
         let mut procedure = w.test.procedure_context(World::owner_auth());
         procedure.poll_leaderboard_completions();
         assert!(!w.test.anonymous_view_context().node_is_finished(board));
+        // The page is due again after 10s, but its account is rate limited for 30s.
         w.test
             .clock
-            .advance(spacetimedb::TimeDuration::from_micros(31_000_000));
+            .advance(spacetimedb::TimeDuration::from_micros(10_000_000));
+        w.as_owner(|ctx| {
+            assert!(ctx.map_scan_claim().is_none());
+            Ok(())
+        });
+        w.test
+            .clock
+            .advance(spacetimedb::TimeDuration::from_micros(21_000_000));
         w.as_owner(|ctx| {
             let (page, account, _) = ctx.map_scan_claim().unwrap();
             ctx.map_scan_complete(&page, &account, &Ok(vec![]))
