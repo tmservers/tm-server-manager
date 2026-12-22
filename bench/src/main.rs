@@ -213,6 +213,20 @@ fn scenarios(b: &mut Bench) -> Result<()> {
         b.check_rows("tab_match_driver_record", 0)?;
     }
 
+    b.call("bench_seed_pipeline", json!([]))?;
+    for (name, id, rows, first_score) in [
+        ("sort", 2001, 1000, 1000),
+        ("merge", 2002, 1000, 2000),
+        ("merge-teams", 2003, 100, 5500),
+        ("script", 2004, 500, 500),
+        ("nested", 2005, 1000, 2000),
+        ("shared-upstream", 2006, 1000, 4000),
+    ] {
+        b.sample(&format!("pipeline/{name}"), 3, "bench_pipeline", |_| {
+            json!([id, rows, first_score])
+        })?;
+    }
+
     b.call("bench_driver_start", json!([]))?;
     b.sample("driver/checkpoint", 9, "bench_driver_pass", |i| json!([i]))?;
     b.sample("driver/lap-end", 1, "bench_driver_pass", |_| json!([9]))?;

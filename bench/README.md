@@ -62,6 +62,9 @@ calls. Setup and the initial subscription are outside the measured intervals.
   The other driver samples run the live endurance record handler with one
   player and ten passes per lap. After 100 laps the fixture clears the replay
   cache and compares the first pass with the following warm pass.
+- `pipeline` evaluates leaderboards over two finalized boards of the same 1,000
+  players: sorting, merging, team totals, a Rhai loop, a board on top of a merged
+  one, and a board whose two inputs share that merged one.
 - `records` ingests 100 players per call. It repeats identical records, improves
   every time, then adds fresh players with and without one `users` subscription.
 - `standings` reads the same 100 players after 21 observations each, using

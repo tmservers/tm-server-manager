@@ -187,7 +187,7 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, all(feature = "benchmark", not(feature = "production"))))]
 impl LbSortSettings {
     pub(in crate::pipeline) fn by(param: LbParams) -> Self {
         LbSortSettings { param }

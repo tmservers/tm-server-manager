@@ -56,7 +56,7 @@ pub struct TabConnection {
 }
 
 impl TabConnection {
-    #[cfg(test)]
+    #[cfg(any(test, all(feature = "benchmark", not(feature = "production"))))]
     pub(crate) fn for_test(origin: NodeHandle, target: NodeHandle, kind: ConnectionKind) -> Self {
         let (origin_variant, origin_id) = origin.split();
         let (target_variant, target_id) = target.split();

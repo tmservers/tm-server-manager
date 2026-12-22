@@ -102,7 +102,7 @@ impl LbStep for LbMergeTeams<'_> {
 
 impl LbMergeSettingsV2 {
     /// Adds up the param of all entries.
-    #[cfg(test)]
+    #[cfg(any(test, all(feature = "benchmark", not(feature = "production"))))]
     pub(in crate::pipeline) fn summate(param: LbParams) -> Self {
         LbMergeSettingsV2 {
             action: LbMergeAction::Summate,

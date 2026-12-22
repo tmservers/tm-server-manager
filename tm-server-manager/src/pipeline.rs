@@ -63,6 +63,24 @@ pub(crate) trait LbStep {
     fn check(&self, origin: NodeHandle, input: LbShape) -> Result<LbShape, LbError>;
 }
 
+#[cfg(all(feature = "benchmark", not(feature = "production")))]
+pub(crate) fn bench_steps() -> [LbSettingsV3; 4] {
+    [
+        LbSettingsV3::Sort(LbSortSettings::by(LbParams::Score)),
+        LbSettingsV3::Merge(LbMergeSettingsV2::summate(LbParams::Score)),
+        LbSettingsV3::MergeTeams(LbMergeSettingsV2::summate(LbParams::Score)),
+        LbSettingsV3::Script(LbScriptSettings {
+            source: "fn step(cx, entries) {
+                let even = [];
+                for e in entries { if e.score % 2 == 0 { even.push(e); } }
+                even
+            }"
+            .into(),
+            output: steps::script::LbScriptOutput::Standings,
+        }),
+    ]
+}
+
 impl LbStep for LbSettingsV3 {
     fn apply(&self, cx: &LbContext, entries: Vec<LbEntry>) -> Result<Vec<LbEntry>, LbError> {
         match self {
