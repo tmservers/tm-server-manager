@@ -12,6 +12,9 @@
 
 mod emulation;
 
+#[cfg(all(feature = "benchmark", not(feature = "production")))]
+mod benchmark;
+
 use std::{cell::RefCell, collections::BTreeMap};
 
 use spacetimedb::{

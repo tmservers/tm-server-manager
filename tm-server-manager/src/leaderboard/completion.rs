@@ -296,18 +296,23 @@ impl LeaderboardFinalization for ReducerContext {
         internal_graph_resolution_node_finished(self, node)
     }
 }
+fn pending_ids(ctx: &ReducerContext) -> Vec<u32> {
+    ctx.db
+        .tab_leaderboard_pending()
+        .iter()
+        .map(|r| r.id)
+        .collect()
+}
+
+#[cfg(all(feature = "benchmark", not(feature = "production")))]
+mod benchmark;
+
 pub(crate) trait LeaderboardCompletionPoll {
     fn poll_leaderboard_completions(&mut self);
 }
 impl LeaderboardCompletionPoll for ProcedureContext {
     fn poll_leaderboard_completions(&mut self) {
-        let pending = self.with_tx(|tx| {
-            tx.db
-                .tab_leaderboard_pending()
-                .iter()
-                .map(|r| r.id)
-                .collect::<Vec<_>>()
-        });
+        let pending = self.with_tx(|tx| pending_ids(tx));
         for id in pending {
             let outcome = self.try_with_tx(|tx| {
                 let Some(row) = tx.db.tab_completion().id().find(id) else {

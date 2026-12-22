@@ -1,0 +1,24 @@
+---
+source: bench/src/main.rs
+expression: report
+---
+scenario,calls,rows,seeks,read_B,write_B,update_read_B,update_sent_B,net_rows
+claim/10/0,20,0,20,0,0,0,0,0
+claim/100/0,20,0,20,0,0,0,0,0
+claim/1000/0,20,0,20,0,0,0,0,0
+claim/10000/0,20,0,20,0,0,0,0,0
+claim/10001/1,20,60,80,2040,0,0,0,0
+claim/10010/10,20,600,620,20400,0,0,0,0
+claim/10100/100,20,6000,6020,204000,0,0,0,0
+pending/empty,20,0,0,0,0,0,0,0
+pending/1000-finished/2-waiting,20,40,0,160,0,0,0,0
+driver/log/100,1,0,0,0,2700,0,0,100
+driver/clear/100,1,200,106,2700,0,0,0,-100
+driver/log/10000,1,0,0,0,270000,0,0,10000
+driver/clear/10000,1,20000,10006,270000,0,0,0,-10000
+records/unchanged,20,4000,4000,80000,40000,0,0,0
+records/improved,20,6000,6000,80000,80000,0,0,2000
+standings/current,20,2000,20,40000,0,0,0,0
+standings/cutoff,20,42000,20,840000,0,0,0,0
+records/new,20,0,12000,0,208000,0,0,10000
+records/new-with-users,20,0,12000,0,208000,44000,44000,12000

@@ -6416,6 +6416,7 @@ name = "tm-server-manager-bench"
 version = "0.1.0-dev"
 dependencies = [
  "anyhow",
+ "insta",
  "reqwest",
  "serde_json",
  "tempfile",

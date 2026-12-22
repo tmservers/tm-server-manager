@@ -1,31 +1,61 @@
-# Monitoring scheduler benchmark
+# Module benchmarks
 
-From the workspace root, build the benchmark module and run it with SpacetimeDB
-standalone 2.13. Pass the server executable as the first argument or omit it
-if `spacetimedb-standalone` is on PATH.
-
-```powershell
-cargo build --locked -p tm-server-manager --profile bench-wasm --target wasm32-unknown-unknown --features benchmark
-cargo run --locked -p tm-server-manager-bench -- "$HOME/AppData/Local/SpacetimeDB/bin/2.13.0/spacetimedb-standalone.exe"
-```
-
-Rebuild the WASM after changing the module. The `bench-wasm` profile uses
-release optimizations in a separate directory. Never deploy this fixture build.
+Run from the workspace root with SpacetimeDB standalone 2.13.0. Rebuild the
+benchmark WASM after each module change. The `bench-wasm` profile uses release
+optimizations in a separate directory. Never deploy this fixture build.
 The `production` feature excludes the benchmark reducers.
 
-The runner starts an in-memory server on loopback with temporary keys. It uses
-one WebSocket, one database and no automatic timer. Each row averages 20 calls
-after seeding and one warm-up call. The runner waits for committed transactions
-and page counts to appear in the metrics and checks fuel against reducer replies.
+```powershell
+$env:SPACETIMEDB_STANDALONE = "$HOME/AppData/Local/SpacetimeDB/bin/2.13.0/spacetimedb-standalone.exe"
+cargo build --locked -p tm-server-manager --profile bench-wasm --target wasm32-unknown-unknown --features benchmark
+cargo test --locked -p tm-server-manager-bench -- --ignored --nocapture
+```
 
-The first four samples grow a set of pages scheduled an hour ahead. The last
-three keep those 10,000 pages and add overdue pages for a running monitor with
-no Nadeo account. This exercises the search for an eligible account without
-claiming work or making external requests. The page count includes due pages.
+The test is opt-in because it requires the server executable. Pass its path
+with the environment variable above or place `spacetimedb-standalone` on PATH.
+To measure without comparing snapshots, run
+`cargo run --locked -p tm-server-manager-bench -- "$env:SPACETIMEDB_STANDALONE"`.
 
-The benchmark reducer calls the scheduler's `map_scan_claim` directly because
-the host exposes fuel for reducers but drops procedure execution statistics.
-Measurements include the reducer wrapper. They exclude HTTP, completion polling
-and the rest of `map_scan_exec`. Rows, index seeks and bytes are database-wide
-Reducer counter deltas. Fuel is Wasmtime fuel, and time is host-reported
-microseconds. Compare timing only with the same server build and machine.
+## Reading results
+
+Each CSV row reports totals. Divide by `calls` to compare individual operations.
+The runner waits for committed reducer and update counters before sampling.
+It checks that Wasmtime fuel matches the sum of the transaction replies.
+
+| Columns | Meaning |
+| --- | --- |
+| rows, seeks, read_B, write_B | Rows scanned, index seeks and bytes scanned and written by the Reducer workload |
+| update_read_B, update_sent_B | Incremental subscription bytes scanned and sent, excluding initial sync, transport overhead and other message classes |
+| net_rows | Change in non-system row counts, including materialized views |
+| net_table_B | Change in reported non-system table size at page granularity. Deleting rows can leave allocated pages in place. |
+| fuel, us | WASM fuel and host-reported microseconds for benchmark reducers |
+
+Git tracks the stable columns through the [insta snapshot](src/snapshots/tm_server_manager_bench__resource_costs.snap).
+Review changes with `cargo insta review` after a local test. Commit intended
+cost changes alongside the code. The test checks improvements as well as regressions.
+Use `git log -p -- bench/src/snapshots` to see the history.
+
+The [CI workflow](../.github/workflows/benchmarks.yml) runs on pull requests,
+main pushes and manual dispatch. It never accepts changes. Each completed
+measurement writes `target/bench.csv` before the snapshot assertion. CI uploads
+this file as a per-commit artifact, subject to repository retention. It includes
+fuel, elapsed time and allocated bytes, which can vary with compiler output,
+hashing, machine load and page reuse. These counters do not predict exact billing.
+
+## Scenarios
+
+All samples share an isolated in-memory server, one WebSocket and no external API
+calls. Setup and the initial subscription are outside the measured intervals.
+
+- `claim/total/due` calls the real page selector. Due pages share a monitor
+  without an account, so each call examines the same backlog. The host drops
+  procedure execution statistics, so this measures a reducer wrapper around
+  `map_scan_claim`, excluding HTTP and completion checks.
+- `pending` collects waiting leaderboard IDs before and after seeding 1,000
+  completed boards and two waiting boards. Publication runs separately in production.
+- `driver` inserts synthetic checkpoint records in one batch, then measures
+  `match_driver_clear`. This excludes driver replay and network delivery.
+- `records` ingests 100 players per call. It repeats identical records, improves
+  every time, then adds fresh players with and without one `users` subscription.
+- `standings` reads the same 100 players after 21 observations each, using
+  the current standings and a historical cutoff.

@@ -50,3 +50,21 @@ fn bench_scan_claim(ctx: &ReducerContext) {
     // Missing account keeps due pages eligible for the next measurement.
     assert!(ctx.map_scan_claim().is_none());
 }
+
+#[reducer]
+fn bench_ingest(ctx: &ReducerContext, page: u32, revision: u32) -> Result<(), String> {
+    let entries: Vec<_> = (0..100)
+        .map(|i| Entry {
+            player: Uuid::from_u128((page * 100 + i + 1).into()),
+            time: 60000 + i - revision,
+            timestamp: Timestamp::from_micros_since_unix_epoch(revision.into()),
+        })
+        .collect();
+    ctx.map_scan_ingest(1, &entries)
+}
+
+#[reducer]
+fn bench_standings(ctx: &ReducerContext, historical: bool) {
+    let cutoff = historical.then(|| Timestamp::from_micros_since_unix_epoch(10));
+    assert_eq!(ctx.map_standings(1, cutoff).len(), 100);
+}

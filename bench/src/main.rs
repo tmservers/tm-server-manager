@@ -2,8 +2,11 @@ use anyhow::{Context, Result, bail, ensure};
 use reqwest::blocking::Client;
 use serde_json::{Value, json};
 use std::{
-    env, fs,
+    env,
+    ffi::OsString,
+    fs,
     net::{TcpListener, TcpStream},
+    path::Path,
     process::{Child, Command, Stdio},
     thread::sleep,
     time::Duration,
@@ -33,11 +36,23 @@ fn receive(ws: &mut WebSocket<TcpStream>) -> Result<Value> {
 }
 
 fn main() -> Result<()> {
-    let wasm = fs::read("target/wasm32-unknown-unknown/bench-wasm/tm_server_manager.wasm")
+    run(env::args_os().nth(1))?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires benchmark WASM and SpacetimeDB standalone"]
+fn resource_costs() -> Result<()> {
+    let report = run(env::var_os("SPACETIMEDB_STANDALONE"))?;
+    insta::assert_snapshot!("resource_costs", report);
+    Ok(())
+}
+
+fn run(binary: Option<OsString>) -> Result<String> {
+    let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target");
+    let wasm = fs::read(target.join("wasm32-unknown-unknown/bench-wasm/tm_server_manager.wasm"))
         .context("Build the benchmark WASM first (see bench/README.md)")?;
-    let binary = env::args_os()
-        .nth(1)
-        .unwrap_or_else(|| "spacetimedb-standalone".into());
+    let binary = binary.unwrap_or_else(|| "spacetimedb-standalone".into());
     let addr = TcpListener::bind("127.0.0.1:0")?.local_addr()?;
     let dir = tempfile::tempdir()?;
     let mut server = Server(
@@ -112,33 +127,25 @@ fn main() -> Result<()> {
         receive(&mut ws)?["IdentityToken"].is_object(),
         "Expected identity"
     );
-    monitoring(&http, &base, ws)
+    let mut bench = Bench {
+        ws,
+        http,
+        url: format!("{base}/metrics"),
+        calls: 0,
+        report: String::from(
+            "scenario,calls,rows,seeks,read_B,write_B,update_read_B,update_sent_B,net_rows\n",
+        ),
+        csv: String::new(),
+    };
+    bench.csv = format!("{},net_table_B,fuel,us\n", bench.report.trim_end());
+    scenarios(&mut bench)?;
+    fs::write(target.join("bench.csv"), &bench.csv)?;
+    print!("{}", bench.csv);
+    Ok(bench.report)
 }
 
-fn monitoring(http: &Client, base: &str, mut ws: WebSocket<TcpStream>) -> Result<()> {
-    let mut seq = 0;
-    let mut call = |reducer: &str, args: Value| -> Result<u64> {
-        seq += 1;
-        ws.send(Message::text(
-            json!({"CallReducer": {
-                "reducer": reducer, "args": args.to_string(), "request_id": seq, "flags": 0
-            }})
-            .to_string(),
-        ))?;
-        let reply = receive(&mut ws)?;
-        let tx = &reply["TransactionUpdate"];
-        ensure!(
-            tx["reducer_call"]["request_id"] == seq && tx["status"]["Committed"].is_object(),
-            "{reducer} failed: {reply}"
-        );
-        tx["energy_quanta_used"]["quanta"]
-            .as_u64()
-            .context("Missing fuel")
-    };
-
-    println!("map_scan_claim, per tick ({TICKS} ticks per sample)");
-    println!("  pages   due       fuel     rows    seeks   read B  write B       us");
-    let (mut pages, mut claims) = (0, 0);
+fn scenarios(b: &mut Bench) -> Result<()> {
+    let mut pages = 0;
     for (total, due) in [
         (10, 0),
         (100, 0),
@@ -148,68 +155,208 @@ fn monitoring(http: &Client, base: &str, mut ws: WebSocket<TcpStream>) -> Result
         (10010, 10),
         (10100, 100),
     ] {
-        call("bench_seed_pages", json!([total - pages, due > 0]))?;
+        b.call("bench_seed_pages", json!([total - pages, due > 0]))?;
         pages = total;
-        call(CLAIM, json!([]))?;
-        claims += 1;
-        let before = snapshot(http, base, claims, pages)?;
-        let mut fuel = 0;
-        for _ in 0..TICKS {
-            fuel += call(CLAIM, json!([]))?;
-        }
-        claims += TICKS;
-        let after = snapshot(http, base, claims, pages)?;
-        ensure!(
-            after[0] - before[0] == fuel,
-            "Fuel and transaction replies disagree"
-        );
-        print!("{pages:7} {due:5}");
-        for (end, start) in after.into_iter().zip(before) {
-            print!(" {:8.1}", (end - start) as f64 / TICKS as f64);
-        }
-        println!();
+        b.call(CLAIM, json!([]))?;
+        b.sample(&format!("claim/{pages}/{due}"), TICKS, CLAIM, |_| json!([]))?;
     }
+    b.sample("pending/empty", TICKS, "bench_pending_ids", |_| json!([0]))?;
+    b.call("bench_seed_completions", json!([]))?;
+    b.sample(
+        "pending/1000-finished/2-waiting",
+        TICKS,
+        "bench_pending_ids",
+        |_| json!([2]),
+    )?;
+
+    for size in [100, 10000] {
+        b.sample(&format!("driver/log/{size}"), 1, "bench_driver_log", |_| {
+            json!([size])
+        })?;
+        b.sample(
+            &format!("driver/clear/{size}"),
+            1,
+            "bench_driver_clear",
+            |_| json!([]),
+        )?;
+    }
+
+    b.call("bench_ingest", json!([0, 0]))?;
+    b.sample("records/unchanged", TICKS, "bench_ingest", |_| {
+        json!([0, 0])
+    })?;
+    b.sample("records/improved", TICKS, "bench_ingest", |i| {
+        json!([0, i + 1])
+    })?;
+    b.sample("standings/current", TICKS, "bench_standings", |_| {
+        json!([false])
+    })?;
+    b.sample("standings/cutoff", TICKS, "bench_standings", |_| {
+        json!([true])
+    })?;
+
+    b.sample("records/new", TICKS, "bench_ingest", |i| json!([i + 1, 0]))?;
+    b.ws.send(Message::text(
+        json!({"Subscribe": {
+            "query_strings": ["SELECT * FROM users"], "request_id": 1
+        }})
+        .to_string(),
+    ))?;
+    let reply = receive(&mut b.ws)?;
+    ensure!(
+        reply["InitialSubscription"]["request_id"] == 1,
+        "Subscription failed: {reply}"
+    );
+    // Acknowledge one unchanged page after the subscription. Waiting for its
+    // counters also drains the initial 2,100 view rows before the next baseline.
+    b.call("bench_ingest", json!([1, 0]))?;
+    b.sample("records/new-with-users", TICKS, "bench_ingest", |i| {
+        json!([i + 1 + TICKS, 0])
+    })?;
     Ok(())
 }
 
-// The standalone host publishes transaction counters asynchronously.
-fn snapshot(http: &Client, base: &str, claims: u64, pages: u64) -> Result<[u64; 6]> {
-    let reducer = format!("reducer=\"{CLAIM}\"");
-    for _ in 0..100 {
-        let text = http
-            .get(format!("{base}/metrics"))
-            .send()?
-            .error_for_status()?
-            .text()?;
-        let metric = |name: &str, labels: &[&str]| {
-            text.lines()
-                .find(|line| line.starts_with(name) && labels.iter().all(|l| line.contains(l)))
-                .and_then(|line| line.split_once(' '))
-                .and_then(|(_, n)| n.parse::<u64>().ok())
-        };
-        let work = "txn_type=\"Reducer\"";
-        if metric(
-            "spacetime_num_txns_total{",
-            &[work, &reducer, "committed=\"true\""],
-        ) == Some(claims)
-            && metric(
-                "spacetime_num_table_rows{",
-                &["table_name=\"tab_scan_page\""],
-            ) == Some(pages)
-        {
-            let read = |name: &str, label: &str| {
-                metric(name, &[label]).with_context(|| format!("Missing {name} {label}"))
-            };
-            return Ok([
-                read("reducer_wasmtime_fuel_used{", &reducer)?,
-                read("spacetime_num_rows_scanned_total{", work)?,
-                read("spacetime_num_index_seeks_total{", work)?,
-                read("spacetime_num_bytes_scanned_total{", work)?,
-                read("spacetime_num_bytes_written_total{", work)?,
-                read("reducer_wasm_time_usec{", &reducer)?,
-            ]);
-        }
-        sleep(Duration::from_millis(20));
+struct Bench {
+    ws: WebSocket<TcpStream>,
+    http: Client,
+    url: String,
+    calls: u64,
+    report: String,
+    csv: String,
+}
+
+impl Bench {
+    fn call(&mut self, reducer: &str, args: Value) -> Result<u64> {
+        self.calls += 1;
+        self.ws.send(Message::text(
+            json!({"CallReducer": {
+                "reducer": reducer, "args": args.to_string(), "request_id": self.calls, "flags": 0
+            }})
+            .to_string(),
+        ))?;
+        let reply = receive(&mut self.ws)?;
+        let tx = &reply["TransactionUpdate"];
+        ensure!(
+            tx["reducer_call"]["request_id"] == self.calls && tx["status"]["Committed"].is_object(),
+            "{reducer} failed: {reply}"
+        );
+        tx["energy_quanta_used"]["quanta"]
+            .as_u64()
+            .context("Missing fuel")
     }
-    bail!("Metrics did not reach {claims} claims and {pages} pages")
+
+    fn sample(
+        &mut self,
+        name: &str,
+        count: u64,
+        reducer: &str,
+        args: impl Fn(u64) -> Value,
+    ) -> Result<()> {
+        let before = self.metrics()?;
+        let mut fuel = 0;
+        for i in 0..count {
+            fuel += self.call(reducer, args(i))?;
+        }
+        let after = self.metrics()?;
+        ensure!(
+            after.fuel - before.fuel == fuel,
+            "{name}: fuel and transaction replies disagree"
+        );
+        let line = format!(
+            "{name},{count},{},{},{},{},{},{},{}",
+            after.rows - before.rows,
+            after.seeks - before.seeks,
+            after.read - before.read,
+            after.written - before.written,
+            after.update_read - before.update_read,
+            after.sent - before.sent,
+            after.stored_rows - before.stored_rows
+        );
+        self.report.push_str(&format!("{line}\n"));
+        self.csv.push_str(&format!(
+            "{line},{},{fuel},{}\n",
+            after.storage - before.storage,
+            after.micros - before.micros
+        ));
+        Ok(())
+    }
+
+    fn metrics(&self) -> Result<Metrics> {
+        // The last transaction can still be queued for reporting after its reply.
+        for _ in 0..100 {
+            let text = self
+                .http
+                .get(&self.url)
+                .send()?
+                .error_for_status()?
+                .text()?;
+            let metrics = Metrics::parse(&text)?;
+            if metrics.commits == self.calls && metrics.updates == self.calls {
+                ensure!(
+                    metrics.storage > 0 && metrics.fuel > 0,
+                    "Missing storage or fuel metrics"
+                );
+                return Ok(metrics);
+            }
+            sleep(Duration::from_millis(20));
+        }
+        bail!("Metrics did not reach {} benchmark calls", self.calls)
+    }
+}
+
+#[derive(Default)]
+struct Metrics {
+    commits: u64,
+    updates: u64,
+    fuel: u64,
+    micros: u64,
+    rows: u64,
+    seeks: u64,
+    read: u64,
+    written: u64,
+    update_read: u64,
+    sent: u64,
+    stored_rows: i64,
+    storage: i64,
+}
+
+impl Metrics {
+    // One isolated database. Only bench_* reducers execute inside measured intervals.
+    fn parse(text: &str) -> Result<Self> {
+        let mut m = Self::default();
+        for line in text.lines() {
+            let Some((name, rest)) = line.split_once('{') else {
+                continue;
+            };
+            let Some((labels, value)) = rest.split_once("} ") else {
+                continue;
+            };
+            let bench = labels.contains("reducer=\"bench_");
+            let reducer = labels.contains("txn_type=\"Reducer\"");
+            let update = labels.contains("txn_type=\"Update\"");
+            let table = labels.contains("table_name=\"") && !labels.contains("table_name=\"st_");
+            match name {
+                "spacetime_num_txns_total" if bench && labels.contains("committed=\"true\"") => {
+                    if reducer {
+                        m.commits += value.parse::<u64>()?;
+                    }
+                    if update {
+                        m.updates += value.parse::<u64>()?;
+                    }
+                }
+                "reducer_wasmtime_fuel_used" if bench => m.fuel += value.parse::<u64>()?,
+                "reducer_wasm_time_usec" if bench => m.micros += value.parse::<u64>()?,
+                "spacetime_num_rows_scanned_total" if reducer => m.rows = value.parse()?,
+                "spacetime_num_index_seeks_total" if reducer => m.seeks = value.parse()?,
+                "spacetime_num_bytes_scanned_total" if reducer => m.read = value.parse()?,
+                "spacetime_num_bytes_written_total" if reducer => m.written = value.parse()?,
+                "spacetime_num_bytes_scanned_total" if update => m.update_read = value.parse()?,
+                "spacetime_num_bytes_sent_to_clients_total" if update => m.sent = value.parse()?,
+                "spacetime_num_table_rows" if table => m.stored_rows += value.parse::<i64>()?,
+                "spacetime_table_size_bytes" if table => m.storage += value.parse::<i64>()?,
+                _ => {}
+            }
+        }
+        Ok(m)
+    }
 }
