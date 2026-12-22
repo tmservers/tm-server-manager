@@ -28,7 +28,7 @@ It checks that Wasmtime fuel matches the sum of the transaction replies.
 | net_rows | Change in non-system row counts, including materialized views |
 | net_table_B | Change in reported non-system table size at page granularity. Deleting rows can leave allocated pages in place. |
 | request_B, response_B | WebSocket JSON bytes for measured calls and replies, excluding framing, control traffic and compression |
-| initial_B | Initial subscription reply bytes outside the sample |
+| initial_B | Initial subscription reply bytes of the subscribers added before the sample |
 | fuel, us | WASM fuel and host-reported microseconds for benchmark reducers |
 
 See `target/bench-tables.csv` for row and allocation changes per table and
@@ -49,8 +49,8 @@ hashing, machine load and page reuse. These counters do not predict exact billin
 
 ## Scenarios
 
-All samples share an isolated in-memory server, one WebSocket and no external API
-calls. Setup and the initial subscription are outside the measured intervals.
+All samples share an isolated in-memory server, one calling WebSocket and no external
+API calls. Setup and the initial subscription are outside the measured intervals.
 
 - `claim/total/due` calls the real page selector. Due pages share a monitor
   without an account, so each call examines the same backlog. The host drops
@@ -71,6 +71,8 @@ calls. Setup and the initial subscription are outside the measured intervals.
   players: sorting, merging, team totals, a Rhai loop, a board on top of a merged
   one, and a board whose two inputs share that merged one.
 - `records` ingests 100 players per call. It repeats identical records, improves
-  every time, then adds fresh players with and without one `users` subscription.
+  every time, then adds fresh players while 0, 1, 10 and 100 clients subscribe to
+  `users`. The clients use BSATN like the SDKs. In JSON the size of a row depends on
+  the digits of its ids, which vary between runs.
 - `standings` reads the same 100 players after 21 observations each, using
   the current standings and a historical cutoff.

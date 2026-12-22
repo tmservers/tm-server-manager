@@ -7,7 +7,7 @@ use std::{
     env,
     ffi::OsString,
     fs,
-    net::{TcpListener, TcpStream},
+    net::{SocketAddr, TcpListener, TcpStream},
     path::Path,
     process::{Child, Command, Stdio},
     thread::sleep,
@@ -17,6 +17,12 @@ use tungstenite::{Message, WebSocket, client::IntoClientRequest};
 
 const TICKS: u64 = 20;
 const CLAIM: &str = "bench_scan_claim";
+// Messages of the server in BSATN by their tag.
+const INITIAL_SUBSCRIPTION: u8 = 0;
+const TRANSACTION_UPDATE_LIGHT: u8 = 2;
+const IDENTITY_TOKEN: u8 = 3;
+/// A user without a name: three empty strings, the account and the id.
+const USER_BYTES: usize = 3 * 4 + 16 + 4;
 
 struct Server(Child);
 
@@ -31,6 +37,37 @@ fn receive(ws: &mut WebSocket<TcpStream>) -> Result<(Value, usize)> {
     loop {
         match ws.read()? {
             Message::Text(body) => return Ok((serde_json::from_str(&body)?, body.len())),
+            Message::Ping(_) | Message::Pong(_) => continue,
+            other => bail!("Unexpected WebSocket message: {other:?}"),
+        }
+    }
+}
+
+fn connect(addr: SocketAddr, protocol: &str) -> Result<WebSocket<TcpStream>> {
+    let url = format!("ws://{addr}/v1/database/bench/subscribe?compression=None");
+    let mut request = url.into_client_request()?;
+    request
+        .headers_mut()
+        .insert("Sec-WebSocket-Protocol", protocol.parse()?);
+    let stream = TcpStream::connect(addr)?;
+    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+    stream.set_nodelay(true)?;
+    Ok(tungstenite::client(request, stream)?.0)
+}
+
+/// The length of the next BSATN message, which has to be of this kind.
+fn receive_bsatn(ws: &mut WebSocket<TcpStream>, kind: u8) -> Result<usize> {
+    loop {
+        match ws.read()? {
+            // The first byte tells the compression, the second one the kind.
+            Message::Binary(body) => {
+                ensure!(
+                    body.starts_with(&[0, kind]),
+                    "Expected message {kind}, got {:?}",
+                    body.get(..2)
+                );
+                return Ok(body.len());
+            }
             Message::Ping(_) | Message::Pong(_) => continue,
             other => bail!("Unexpected WebSocket message: {other:?}"),
         }
@@ -135,21 +172,12 @@ fn run(binary: Option<OsString>) -> Result<String> {
         published.text()?
     );
 
-    // Keep connection lifecycle reducers outside all samples.
-    let mut request = format!("ws://{addr}/v1/database/bench/subscribe").into_client_request()?;
-    request
-        .headers_mut()
-        .insert("Sec-WebSocket-Protocol", "v1.json.spacetimedb".parse()?);
-    let stream = TcpStream::connect(addr)?;
-    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
-    stream.set_nodelay(true)?;
-    let (mut ws, _) = tungstenite::client(request, stream)?;
-    ensure!(
-        receive(&mut ws)?.0["IdentityToken"].is_object(),
-        "Expected identity"
-    );
     let mut bench = Bench {
-        ws,
+        // Connection lifecycle reducers stay outside all samples.
+        ws: connect(addr, "v1.json.spacetimedb")?,
+        addr,
+        subscribers: Vec::new(),
+        new_users: 0,
         http,
         url: format!("{base}/metrics"),
         calls: 0,
@@ -165,6 +193,10 @@ fn run(binary: Option<OsString>) -> Result<String> {
     bench.csv = format!(
         "{},net_table_B,fuel,us,request_B,response_B,initial_B\n",
         bench.report.trim_end()
+    );
+    ensure!(
+        receive(&mut bench.ws)?.0["IdentityToken"].is_object(),
+        "Expected identity"
     );
     scenarios(&mut bench)?;
     fs::write(target.join("bench.csv"), &bench.csv)?;
@@ -279,30 +311,33 @@ fn scenarios(b: &mut Bench) -> Result<()> {
         json!([true])
     })?;
 
-    b.sample("records/new", TICKS, "bench_ingest", |i| json!([i + 1, 0]))?;
-    b.ws.send(Message::text(
-        json!({"Subscribe": {
-            "query_strings": ["SELECT * FROM users"], "request_id": 1
-        }})
-        .to_string(),
-    ))?;
-    let (reply, bytes) = receive(&mut b.ws)?;
-    b.initial = bytes;
-    ensure!(
-        reply["InitialSubscription"]["request_id"] == 1,
-        "Subscription failed: {reply}"
-    );
-    // Acknowledge one unchanged page after the subscription. Waiting for its
-    // counters also drains the initial 2,100 view rows before the next baseline.
-    b.call("bench_ingest", json!([1, 0]))?;
-    b.sample("records/new-with-users", TICKS, "bench_ingest", |i| {
-        json!([i + 1 + TICKS, 0])
-    })?;
+    let mut page = 1;
+    for subscribers in [0, 1, 10, 100] {
+        while b.subscribers.len() < subscribers {
+            b.subscribe_users()?;
+        }
+        // Waiting for the counters of an unchanged page drains the initial rows.
+        b.call("bench_ingest", json!([0, TICKS]))?;
+        b.new_users = 100;
+        b.sample(
+            &format!("records/new/{subscribers}-subscribers"),
+            TICKS,
+            "bench_ingest",
+            |i| json!([page + i, 0]),
+        )?;
+        b.new_users = 0;
+        page += TICKS;
+        b.check_rows("tab_current_map_record", page * 100)?;
+    }
     Ok(())
 }
 
 struct Bench {
     ws: WebSocket<TcpStream>,
+    addr: SocketAddr,
+    subscribers: Vec<WebSocket<TcpStream>>,
+    /// Users every call has to send to every subscriber.
+    new_users: usize,
     http: Client,
     url: String,
     calls: u64,
@@ -332,9 +367,34 @@ impl Bench {
             tx["reducer_call"]["request_id"] == self.calls && tx["status"]["Committed"].is_object(),
             "{reducer} failed: {reply}"
         );
-        tx["energy_quanta_used"]["quanta"]
+        let fuel = tx["energy_quanta_used"]["quanta"]
             .as_u64()
-            .context("Missing fuel")
+            .context("Missing fuel")?;
+        if self.new_users > 0 {
+            for ws in &mut self.subscribers {
+                let bytes = receive_bsatn(ws, TRANSACTION_UPDATE_LIGHT)?;
+                ensure!(
+                    bytes >= self.new_users * USER_BYTES,
+                    "{reducer}: a subscriber got only {bytes} bytes"
+                );
+            }
+        }
+        Ok(fuel)
+    }
+
+    /// Subscribes like the SDKs do, whose rows keep their size whatever the ids in them are.
+    fn subscribe_users(&mut self) -> Result<()> {
+        let mut ws = connect(self.addr, "v1.bsatn.spacetimedb")?;
+        receive_bsatn(&mut ws, IDENTITY_TOKEN)?;
+        let query = b"SELECT * FROM users";
+        // Subscribe with an array of one query and a request id.
+        let mut request = vec![1, 1, 0, 0, 0, query.len() as u8, 0, 0, 0];
+        request.extend(query);
+        request.extend([0; 4]);
+        ws.send(Message::binary(request))?;
+        self.initial += receive_bsatn(&mut ws, INITIAL_SUBSCRIPTION)?;
+        self.subscribers.push(ws);
+        Ok(())
     }
 
     /// Streams the next records of the match the fixture loaded.
