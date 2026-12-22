@@ -1,4 +1,6 @@
+mod metrics;
 use anyhow::{Context, Result, bail, ensure};
+use metrics::Metrics;
 use reqwest::blocking::Client;
 use serde_json::{Value, json};
 use std::{
@@ -36,7 +38,9 @@ fn receive(ws: &mut WebSocket<TcpStream>) -> Result<Value> {
 }
 
 fn main() -> Result<()> {
-    run(env::args_os().nth(1))?;
+    run(env::args_os()
+        .nth(1)
+        .or_else(|| env::var_os("SPACETIMEDB_STANDALONE")))?;
     Ok(())
 }
 
@@ -50,8 +54,25 @@ fn resource_costs() -> Result<()> {
 
 fn run(binary: Option<OsString>) -> Result<String> {
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target");
-    let wasm = fs::read(target.join("wasm32-unknown-unknown/bench-wasm/tm_server_manager.wasm"))
-        .context("Build the benchmark WASM first (see bench/README.md)")?;
+    let status = Command::new(env!("CARGO"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "build",
+            "--locked",
+            "-p",
+            "tm-server-manager",
+            "--profile",
+            "bench-wasm",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--features",
+            "benchmark",
+            "--target-dir",
+        ])
+        .arg(&target)
+        .status()?;
+    ensure!(status.success(), "Benchmark WASM build failed");
+    let wasm = fs::read(target.join("wasm32-unknown-unknown/bench-wasm/tm_server_manager.wasm"))?;
     let binary = binary.unwrap_or_else(|| "spacetimedb-standalone".into());
     let addr = TcpListener::bind("127.0.0.1:0")?.local_addr()?;
     let dir = tempfile::tempdir()?;
@@ -157,6 +178,7 @@ fn scenarios(b: &mut Bench) -> Result<()> {
     ] {
         b.call("bench_seed_pages", json!([total - pages, due > 0]))?;
         pages = total;
+        b.check_rows("tab_scan_page", pages)?;
         b.call(CLAIM, json!([]))?;
         b.sample(&format!("claim/{pages}/{due}"), TICKS, CLAIM, |_| json!([]))?;
     }
@@ -173,12 +195,14 @@ fn scenarios(b: &mut Bench) -> Result<()> {
         b.sample(&format!("driver/log/{size}"), 1, "bench_driver_log", |_| {
             json!([size])
         })?;
+        b.check_rows("tab_match_driver_record", size)?;
         b.sample(
             &format!("driver/clear/{size}"),
             1,
             "bench_driver_clear",
             |_| json!([]),
         )?;
+        b.check_rows("tab_match_driver_record", 0)?;
     }
 
     b.call("bench_ingest", json!([0, 0]))?;
@@ -188,6 +212,8 @@ fn scenarios(b: &mut Bench) -> Result<()> {
     b.sample("records/improved", TICKS, "bench_ingest", |i| {
         json!([0, i + 1])
     })?;
+    b.check_rows("tab_map_record", 100 * (TICKS + 1))?;
+    b.check_rows("tab_current_map_record", 100)?;
     b.sample("standings/current", TICKS, "bench_standings", |_| {
         json!([false])
     })?;
@@ -281,6 +307,20 @@ impl Bench {
         Ok(())
     }
 
+    fn check_rows(&self, table: &str, expected: u64) -> Result<()> {
+        let m = self.metrics()?;
+        let actual = m
+            .tables
+            .get(table)
+            .with_context(|| format!("Missing table {table}"))?
+            .rows;
+        ensure!(
+            actual == expected,
+            "{table}: expected {expected} rows, got {actual}"
+        );
+        Ok(())
+    }
+
     fn metrics(&self) -> Result<Metrics> {
         // The last transaction can still be queued for reporting after its reply.
         for _ in 0..100 {
@@ -301,62 +341,5 @@ impl Bench {
             sleep(Duration::from_millis(20));
         }
         bail!("Metrics did not reach {} benchmark calls", self.calls)
-    }
-}
-
-#[derive(Default)]
-struct Metrics {
-    commits: u64,
-    updates: u64,
-    fuel: u64,
-    micros: u64,
-    rows: u64,
-    seeks: u64,
-    read: u64,
-    written: u64,
-    update_read: u64,
-    sent: u64,
-    stored_rows: i64,
-    storage: i64,
-}
-
-impl Metrics {
-    // One isolated database. Only bench_* reducers execute inside measured intervals.
-    fn parse(text: &str) -> Result<Self> {
-        let mut m = Self::default();
-        for line in text.lines() {
-            let Some((name, rest)) = line.split_once('{') else {
-                continue;
-            };
-            let Some((labels, value)) = rest.split_once("} ") else {
-                continue;
-            };
-            let bench = labels.contains("reducer=\"bench_");
-            let reducer = labels.contains("txn_type=\"Reducer\"");
-            let update = labels.contains("txn_type=\"Update\"");
-            let table = labels.contains("table_name=\"") && !labels.contains("table_name=\"st_");
-            match name {
-                "spacetime_num_txns_total" if bench && labels.contains("committed=\"true\"") => {
-                    if reducer {
-                        m.commits += value.parse::<u64>()?;
-                    }
-                    if update {
-                        m.updates += value.parse::<u64>()?;
-                    }
-                }
-                "reducer_wasmtime_fuel_used" if bench => m.fuel += value.parse::<u64>()?,
-                "reducer_wasm_time_usec" if bench => m.micros += value.parse::<u64>()?,
-                "spacetime_num_rows_scanned_total" if reducer => m.rows = value.parse()?,
-                "spacetime_num_index_seeks_total" if reducer => m.seeks = value.parse()?,
-                "spacetime_num_bytes_scanned_total" if reducer => m.read = value.parse()?,
-                "spacetime_num_bytes_written_total" if reducer => m.written = value.parse()?,
-                "spacetime_num_bytes_scanned_total" if update => m.update_read = value.parse()?,
-                "spacetime_num_bytes_sent_to_clients_total" if update => m.sent = value.parse()?,
-                "spacetime_num_table_rows" if table => m.stored_rows += value.parse::<i64>()?,
-                "spacetime_table_size_bytes" if table => m.storage += value.parse::<i64>()?,
-                _ => {}
-            }
-        }
-        Ok(m)
     }
 }

@@ -1,0 +1,124 @@
+use anyhow::{Context, Result, ensure};
+use std::collections::BTreeMap;
+
+#[derive(Default)]
+pub struct Table {
+    pub rows: u64,
+    pub bytes: u64,
+}
+
+#[derive(Default)]
+pub struct Metrics {
+    pub commits: u64,
+    pub updates: u64,
+    pub fuel: u64,
+    pub micros: u64,
+    pub rows: u64,
+    pub seeks: u64,
+    pub read: u64,
+    pub written: u64,
+    pub update_read: u64,
+    pub sent: u64,
+    pub stored_rows: i64,
+    pub storage: i64,
+    pub tables: BTreeMap<String, Table>,
+}
+
+impl Metrics {
+    // One isolated database. Only bench_* reducers execute inside measured intervals.
+    pub fn parse(text: &str) -> Result<Self> {
+        let mut m = Self::default();
+        let mut required = BTreeMap::new();
+        for line in text.lines() {
+            let Some((name, rest)) = line.split_once('{') else {
+                continue;
+            };
+            let Some((labels, value)) = rest.split_once("} ") else {
+                continue;
+            };
+            let bench = labels.contains("reducer=\"bench_");
+            let reducer = labels.contains("txn_type=\"Reducer\"");
+            let update = labels.contains("txn_type=\"Update\"");
+            let n = || {
+                value
+                    .parse::<u64>()
+                    .with_context(|| format!("Invalid {name}"))
+            };
+            let key = match name {
+                "spacetime_num_txns_total" if bench && labels.contains("committed=\"true\"") => {
+                    if reducer {
+                        m.commits += n()?;
+                    }
+                    if update {
+                        m.updates += n()?;
+                    }
+                    continue;
+                }
+                "reducer_wasmtime_fuel_used" if bench => "fuel",
+                "reducer_wasm_time_usec" if bench => "micros",
+                "spacetime_num_rows_scanned_total" if reducer => "rows",
+                "spacetime_num_index_seeks_total" if reducer => "seeks",
+                "spacetime_num_bytes_scanned_total" if reducer => "read",
+                "spacetime_num_bytes_written_total" if reducer => "written",
+                "spacetime_num_bytes_scanned_total" if update => "update_read",
+                "spacetime_num_bytes_sent_to_clients_total" if update => "sent",
+                "spacetime_num_table_rows" | "spacetime_table_size_bytes" => {
+                    let table = labels
+                        .split_once("table_name=\"")
+                        .and_then(|(_, s)| s.split_once('"'))
+                        .context("Missing table name")?
+                        .0;
+                    if table.starts_with("st_") {
+                        continue;
+                    }
+                    let t = m.tables.entry(table.to_owned()).or_default();
+                    if name == "spacetime_num_table_rows" {
+                        t.rows = n()?;
+                    } else {
+                        t.bytes = n()?;
+                    }
+                    continue;
+                }
+                _ => continue,
+            };
+            ensure!(
+                bench || !required.contains_key(key),
+                "Duplicate {key} counter"
+            );
+            *required.entry(key).or_insert(0u64) += n()?;
+        }
+        let get = |key| {
+            required
+                .get(key)
+                .copied()
+                .with_context(|| format!("Missing {key} counter"))
+        };
+        m.rows = get("rows")?;
+        m.seeks = get("seeks")?;
+        m.read = get("read")?;
+        m.written = get("written")?;
+        m.sent = get("sent")?;
+        m.update_read = get("update_read")?;
+        m.fuel = get("fuel")?;
+        m.micros = get("micros")?;
+        m.storage = m.tables.values().map(|t| t.bytes as i64).sum();
+        m.stored_rows = m.tables.values().map(|t| t.rows as i64).sum();
+        Ok(m)
+    }
+}
+
+#[test]
+fn missing_is_not_zero() {
+    let input = r#"spacetime_num_rows_scanned_total{txn_type="Reducer"} 0
+spacetime_num_index_seeks_total{txn_type="Reducer"} 1
+spacetime_num_bytes_scanned_total{txn_type="Reducer"} 0
+spacetime_num_bytes_written_total{txn_type="Reducer"} 0
+spacetime_num_bytes_scanned_total{txn_type="Update"} 2
+spacetime_num_bytes_sent_to_clients_total{txn_type="Update"} 0
+reducer_wasmtime_fuel_used{reducer="bench_a"} 3
+reducer_wasm_time_usec{reducer="bench_a"} 2"#;
+    let m = Metrics::parse(input).unwrap();
+    assert_eq!((m.rows, m.seeks, m.update_read, m.sent), (0, 1, 2, 0));
+    assert!(Metrics::parse(&input.replace("sent_to_clients", "other")).is_err());
+    assert!(Metrics::parse(&input.replace(" 1", " NaN")).is_err());
+}

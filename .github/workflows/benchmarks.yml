@@ -30,8 +30,6 @@ jobs:
           curl -fsSL --retry 3 https://github.com/clockworklabs/SpacetimeDB/releases/download/v2.13.0/spacetime-x86_64-unknown-linux-gnu.tar.gz -o spacetime.tar.gz
           echo '034fe43ebb42e8d291c6ba18b6b3a6ac9a3bb4aa548d37743340362cb021165e  spacetime.tar.gz' | sha256sum -c -
           tar -xzf spacetime.tar.gz spacetimedb-standalone
-      - name: Build benchmark module
-        run: cargo build --locked -p tm-server-manager --profile bench-wasm --target wasm32-unknown-unknown --features benchmark
       - name: Check resource snapshot
         env:
           SPACETIMEDB_STANDALONE: ${{ runner.temp }}/spacetimedb-standalone
