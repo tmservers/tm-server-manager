@@ -125,7 +125,7 @@ pub struct MatchTeamStanding {
 /// A lap of a race in a driver match. A race is split into its laps, so a checkpoint
 /// only changes a small row, even in a long endurance race.
 #[table(accessor = tab_match_race_lap, vis_private,
-    index(accessor = racer, btree(columns = [match_id, round, user_id])))]
+    index(accessor = race_lap, btree(columns = [match_id, round, user_id, race, lap])))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MatchRaceLap {
     #[primary_key]
@@ -290,9 +290,9 @@ fn apply_effect(
             };
             let laps = ctx.db.tab_match_race_lap();
             let stored = laps
-                .racer()
-                .filter((match_id, round, user_id))
-                .find(|row| row.race == lap.race && row.lap == lap.lap);
+                .race_lap()
+                .filter((match_id, round, user_id, lap.race, lap.lap))
+                .next();
             let row = MatchRaceLap {
                 id: stored.as_ref().map_or(0, |row| row.id),
                 match_id,
