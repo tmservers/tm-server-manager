@@ -52,6 +52,7 @@ import MemberAssignPermissionReducer from "../member_assign_permission_reducer";
 import MemberRemoveReducer from "../member_remove_reducer";
 import MigrationConnectionDataToV2Reducer from "../migration_connection_data_to_v_2_reducer";
 import MigrationCurrentMapRecordsReducer from "../migration_current_map_records_reducer";
+import MigrationLeaderboardPendingReducer from "../migration_leaderboard_pending_reducer";
 import MigrationLeaderboardToV3Reducer from "../migration_leaderboard_to_v_3_reducer";
 import MonitoringAcceptAvailableReducer from "../monitoring_accept_available_reducer";
 import MonitoringConfiguredReducer from "../monitoring_configured_reducer";
@@ -161,6 +162,7 @@ export type MemberAssignPermissionParams = __Infer<typeof MemberAssignPermission
 export type MemberRemoveParams = __Infer<typeof MemberRemoveReducer>;
 export type MigrationConnectionDataToV2Params = __Infer<typeof MigrationConnectionDataToV2Reducer>;
 export type MigrationCurrentMapRecordsParams = __Infer<typeof MigrationCurrentMapRecordsReducer>;
+export type MigrationLeaderboardPendingParams = __Infer<typeof MigrationLeaderboardPendingReducer>;
 export type MigrationLeaderboardToV3Params = __Infer<typeof MigrationLeaderboardToV3Reducer>;
 export type MonitoringAcceptAvailableParams = __Infer<typeof MonitoringAcceptAvailableReducer>;
 export type MonitoringConfiguredParams = __Infer<typeof MonitoringConfiguredReducer>;

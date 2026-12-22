@@ -1120,6 +1120,11 @@ export const LeaderboardFinalResultV1 = __t.object("LeaderboardFinalResultV1", {
 });
 export type LeaderboardFinalResultV1 = __Infer<typeof LeaderboardFinalResultV1>;
 
+export const LeaderboardPendingV1 = __t.object("LeaderboardPendingV1", {
+  id: __t.u32(),
+});
+export type LeaderboardPendingV1 = __Infer<typeof LeaderboardPendingV1>;
+
 export const LeaderboardScanRequirementV1 = __t.object("LeaderboardScanRequirementV1", {
   monitoringId: __t.u32(),
   mapId: __t.u32(),

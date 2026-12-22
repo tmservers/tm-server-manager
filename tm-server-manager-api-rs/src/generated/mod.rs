@@ -152,6 +152,7 @@ pub mod leaderboard_create_reducer;
 pub mod leaderboard_final_result_v_1_type;
 pub mod leaderboard_finish_reducer;
 pub mod leaderboard_manual_completion_reducer;
+pub mod leaderboard_pending_v_1_type;
 pub mod leaderboard_scan_requirement_v_1_type;
 pub mod leaderboard_settings_update_reducer;
 pub mod leaderboard_status_type;
@@ -244,6 +245,7 @@ pub mod method_error_type;
 pub mod method_response_type;
 pub mod migration_connection_data_to_v_2_reducer;
 pub mod migration_current_map_records_reducer;
+pub mod migration_leaderboard_pending_reducer;
 pub mod migration_leaderboard_to_v_3_reducer;
 pub mod mode_settings_type;
 pub mod mode_settings_v_2_type;
@@ -599,6 +601,7 @@ pub use leaderboard_create_reducer::leaderboard_create;
 pub use leaderboard_final_result_v_1_type::LeaderboardFinalResultV1;
 pub use leaderboard_finish_reducer::leaderboard_finish;
 pub use leaderboard_manual_completion_reducer::leaderboard_manual_completion;
+pub use leaderboard_pending_v_1_type::LeaderboardPendingV1;
 pub use leaderboard_scan_requirement_v_1_type::LeaderboardScanRequirementV1;
 pub use leaderboard_settings_update_reducer::leaderboard_settings_update;
 pub use leaderboard_status_type::LeaderboardStatus;
@@ -691,6 +694,7 @@ pub use method_error_type::MethodError;
 pub use method_response_type::MethodResponse;
 pub use migration_connection_data_to_v_2_reducer::migration_connection_data_to_v_2;
 pub use migration_current_map_records_reducer::migration_current_map_records;
+pub use migration_leaderboard_pending_reducer::migration_leaderboard_pending;
 pub use migration_leaderboard_to_v_3_reducer::migration_leaderboard_to_v_3;
 pub use mode_settings_type::ModeSettings;
 pub use mode_settings_v_2_type::ModeSettingsV2;
@@ -1098,6 +1102,9 @@ pub enum Reducer {
     MigrationCurrentMapRecords {
         map_id: u32,
     },
+    MigrationLeaderboardPending {
+        competition_id: u32,
+    },
     MigrationLeaderboardToV3,
     MonitoringAcceptAvailable {
         id: u32,
@@ -1390,6 +1397,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::MemberRemove { .. } => "member_remove",
             Reducer::MigrationConnectionDataToV2 => "migration_connection_data_to_v2",
             Reducer::MigrationCurrentMapRecords { .. } => "migration_current_map_records",
+            Reducer::MigrationLeaderboardPending { .. } => "migration_leaderboard_pending",
             Reducer::MigrationLeaderboardToV3 => "migration_leaderboard_to_v3",
             Reducer::MonitoringAcceptAvailable { .. } => "monitoring_accept_available",
             Reducer::MonitoringConfigured { .. } => "monitoring_configured",
@@ -1796,6 +1804,11 @@ Reducer::MigrationCurrentMapRecords{
                 map_id,
 }             => __sats::bsatn::to_vec(&migration_current_map_records_reducer::MigrationCurrentMapRecordsArgs {
                 map_id: map_id.clone(),
+}),
+            Reducer::MigrationLeaderboardPending{
+                competition_id,
+}             => __sats::bsatn::to_vec(&migration_leaderboard_pending_reducer::MigrationLeaderboardPendingArgs {
+                competition_id: competition_id.clone(),
 }),
             Reducer::MigrationLeaderboardToV3 => __sats::bsatn::to_vec(&migration_leaderboard_to_v_3_reducer::MigrationLeaderboardToV3Args {
                 }),

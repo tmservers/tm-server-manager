@@ -72,6 +72,7 @@ impl __sdk::__query_builder::HasCols for MapScanPageV1 {
 pub struct MapScanPageV1IxCols {
     pub id: __sdk::__query_builder::IxCol<MapScanPageV1, u64>,
     pub map_id: __sdk::__query_builder::IxCol<MapScanPageV1, u32>,
+    pub next: __sdk::__query_builder::IxCol<MapScanPageV1, __sdk::Timestamp>,
 }
 
 impl __sdk::__query_builder::HasIxCols for MapScanPageV1 {
@@ -80,6 +81,7 @@ impl __sdk::__query_builder::HasIxCols for MapScanPageV1 {
         MapScanPageV1IxCols {
             id: __sdk::__query_builder::IxCol::new(table_name, "id"),
             map_id: __sdk::__query_builder::IxCol::new(table_name, "map_id"),
+            next: __sdk::__query_builder::IxCol::new(table_name, "next"),
         }
     }
 }
