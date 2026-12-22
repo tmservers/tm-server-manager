@@ -10,6 +10,9 @@ use spacetimedb::AnonymousViewContext;
 use spacetimedb::{ScheduleAt, Timestamp};
 use std::time::Duration;
 
+#[cfg(all(feature = "benchmark", not(feature = "production")))]
+mod benchmark;
+
 #[table(accessor=tab_scan_tick,vis_private,scheduled(map_scan_exec))]
 struct MapScanTickV1 {
     #[primary_key]

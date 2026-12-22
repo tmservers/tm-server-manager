@@ -48,3 +48,4 @@ icu_calendar = "~2.1"
 
 [features]
 production = []
+benchmark = []

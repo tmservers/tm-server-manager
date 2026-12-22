@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "bench",
     "gbx-rs",
     "tm-server-bridge",
     "tm-server-controller",
@@ -16,6 +17,10 @@ members = [
     "tm-mode-driver/modes/*",
 ]
 resolver = "3"
+
+# Keep the instrumented module out of the release directory used for deployment.
+[profile.bench-wasm]
+inherits = "release"
 
 [workspace.package]
 version = "0.1.0-dev"

@@ -4353,6 +4353,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "encoding_rs",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "h2",
@@ -6408,6 +6409,17 @@ name = "tm-server-manager-api-rs"
 version = "0.1.0-dev"
 dependencies = [
  "spacetimedb-sdk",
+]
+
+[[package]]
+name = "tm-server-manager-bench"
+version = "0.1.0-dev"
+dependencies = [
+ "anyhow",
+ "reqwest",
+ "serde_json",
+ "tempfile",
+ "tungstenite",
 ]
 
 [[package]]
