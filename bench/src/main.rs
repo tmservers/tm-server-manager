@@ -191,7 +191,7 @@ fn run(binary: Option<OsString>) -> Result<String> {
         csv: String::new(),
     };
     bench.csv = format!(
-        "{},net_table_B,fuel,us,request_B,response_B,initial_B\n",
+        "{},net_table_B,fuel,us,request_B,response_B,initial_B,est_TeV_per_M_calls\n",
         bench.report.trim_end()
     );
     ensure!(
@@ -433,12 +433,14 @@ impl Bench {
         );
         self.report.push_str(&format!("{line}\n"));
         self.csv.push_str(&format!(
-            "{line},{},{fuel},{},{},{},{}\n",
+            "{line},{},{fuel},{},{},{},{},{:.1}\n",
             after.storage - before.storage,
             after.micros - before.micros,
             self.sent - sent,
             self.received - received,
-            std::mem::take(&mut self.initial)
+            std::mem::take(&mut self.initial),
+            // 1 TeV is 1e12 eV, so eV per call / 1e6 is TeV per million calls.
+            after.energy_since(&before) / count as f64 / 1e6
         ));
         self.tables.push_str(&after.table_report(name, &before));
         Ok(())

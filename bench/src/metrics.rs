@@ -33,6 +33,18 @@ impl Metrics {
         Ok(table.rows)
     }
 
+    /// Estimated Maincloud energy in electronvolts, without table storage. The rates divide
+    /// the credit of a plan by its equivalents on https://spacetimedb.com/pricing (2026-12-22).
+    pub fn energy_since(&self, before: &Self) -> f64 {
+        let used = |counter: fn(&Self) -> u64| (counter(self) - counter(before)) as f64;
+        used(|m| m.read + m.update_read) * 20_000.0
+            + used(|m| m.written) * 100_000.0
+            + used(|m| m.seeks) * 400_000.0
+            // Wasmtime fuel stands in for CPU instructions.
+            + used(|m| m.fuel) * 500.0
+            + used(|m| m.sent) * 200_000.0
+    }
+
     pub fn table_report(&self, scenario: &str, before: &Self) -> String {
         let mut csv = String::new();
         for (name, t) in &self.tables {
@@ -182,4 +194,19 @@ spacetime_num_table_rows{table_name="st_table"} 50"#;
     );
     let doubled = input.to_owned() + "\nspacetime_num_rows_scanned_total{txn_type=\"Reducer\"} 1";
     assert!(Metrics::parse(&doubled).is_err());
+}
+
+#[test]
+fn energy_matches_the_equivalents_of_the_pro_credit() {
+    // 5 TB scanned, 1 TB written, 250 billion seeks, 200 trillion instructions and
+    // 500 GB sent are worth 100,000 TeV each.
+    let used = Metrics {
+        read: 5_000_000_000_000,
+        written: 1_000_000_000_000,
+        seeks: 250_000_000_000,
+        fuel: 200_000_000_000_000,
+        sent: 500_000_000_000,
+        ..Metrics::default()
+    };
+    assert_eq!(used.energy_since(&Metrics::default()), 5.0 * 1e5 * 1e12);
 }
