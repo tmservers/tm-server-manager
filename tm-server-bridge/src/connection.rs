@@ -195,13 +195,21 @@ impl MyDbConnection {
     }
 }
 
-fn on_connection_error(ctx: &ErrorContext, error: spacetimedb_sdk::Error) {
+fn on_connection_error(
+    ctx: &ErrorContext,
+    error: spacetimedb_sdk::Error,
+    _: Option<spacetimedb_sdk::NextReconnect>,
+) {
     tracing::error!("{:?}", ctx.event);
     tracing::error!("{error:?}");
     tokio::spawn(spacetime_disconnected());
 }
 
-fn on_stdb_disconnected(_: &ErrorContext, err: Option<spacetimedb_sdk::Error>) {
+fn on_stdb_disconnected(
+    _: &ErrorContext,
+    err: Option<spacetimedb_sdk::Error>,
+    _: Option<spacetimedb_sdk::NextReconnect>,
+) {
     if let Some(err) = err {
         tracing::error!(
             "Forcefully disconnected from SpacetimeDB with Error: {}",

@@ -1,12 +1,12 @@
 # Module benchmarks
 
-Run from the workspace root with SpacetimeDB standalone 2.13.0. The runner rebuilds
+Run from the workspace root with SpacetimeDB standalone 2.19.0. The runner rebuilds
 the benchmark WASM automatically. The `bench-wasm` profile uses release
 optimizations in a separate directory. Never deploy this fixture build.
 The `production` feature excludes the benchmark reducers.
 
 ```powershell
-$env:SPACETIMEDB_STANDALONE = "$HOME/AppData/Local/SpacetimeDB/bin/2.13.0/spacetimedb-standalone.exe"
+$env:SPACETIMEDB_STANDALONE = "$HOME/AppData/Local/SpacetimeDB/bin/2.19.0/spacetimedb-standalone.exe"
 cargo test --locked -p tm-server-manager-bench -- --ignored --nocapture
 ```
 

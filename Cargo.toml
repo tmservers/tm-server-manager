@@ -89,11 +89,11 @@ opentelemetry = "0.31"
 #============
 # SpacetimeDB
 #============
-spacetimedb = { version = "2.11.0", features = [
+spacetimedb = { version = "2.19.0", features = [
     "unstable",
-], git = "https://github.com/kistz/SpacetimeDB.git", branch = "fork-changes-args" }
-spacetimedb-lib = { version = "2.11.0", git = "https://github.com/kistz/SpacetimeDB.git", branch = "fork-changes-args" }
-spacetimedb-sdk = { version = "2.11.0", git = "https://github.com/kistz/SpacetimeDB.git", branch = "fork-changes-args" }
+], git = "https://github.com/kistz/SpacetimeDB.git", branch = "fork-changes-2.19" }
+spacetimedb-lib = { version = "2.19.0", git = "https://github.com/kistz/SpacetimeDB.git", branch = "fork-changes-2.19" }
+spacetimedb-sdk = { version = "2.19.0", git = "https://github.com/kistz/SpacetimeDB.git", branch = "fork-changes-2.19" }
 
 
 #==============
