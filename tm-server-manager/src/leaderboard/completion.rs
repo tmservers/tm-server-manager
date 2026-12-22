@@ -60,21 +60,12 @@ impl LeaderboardCompletionV1 {
 
 /// Backfill outstanding requests from before the pending table existed.
 #[reducer]
-fn migration_leaderboard_pending(ctx: &ReducerContext, competition_id: u32) -> Result<(), String> {
-    ctx.auth_builder(competition_id)
-        .permission(CompetitionPermissionsV1::LEADERBOARD_FINISH)
-        .authorize()?;
-    for row in ctx
-        .db
-        .tab_completion()
-        .competition_id()
-        .filter(competition_id)
-    {
+fn migration_leaderboard_pending(ctx: &ReducerContext) {
+    for row in ctx.db.tab_completion().iter() {
         if row.pending_since().is_some() {
             row.enqueue(ctx);
         }
     }
-    Ok(())
 }
 
 #[table(accessor=tab_final_result,vis_private)]
@@ -415,7 +406,29 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn pending_requests_survive_upgrade_and_monitor_completion_wakes_retries() {
+    fn migration_backfills_only_pending_requests_across_competitions() {
+        let w = World::new();
+        w.as_owner(|ctx| {
+            for id in 1..=5 {
+                ctx.leaderboard_set_manual(id, id);
+                let mut row = ctx.db.tab_completion().id().find(id).unwrap();
+                row.requested = (id != 3).then_some(ctx.timestamp);
+                row.finalized_at = (id == 4).then_some(ctx.timestamp);
+                row.error = (id == 5).then(|| "failed".into());
+                ctx.db.tab_completion().id().update(row);
+            }
+            migration_leaderboard_pending(ctx);
+            migration_leaderboard_pending(ctx);
+            let pending = ctx.db.tab_leaderboard_pending();
+            assert_eq!(pending.count(), 2);
+            assert!(pending.id().find(1).is_some());
+            assert!(pending.id().find(2).is_some());
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn monitor_completion_wakes_retries() {
         use crate::monitoring::MonitoringFinalization;
         let w = World::new();
         let monitor = crate::monitoring::tests::setup(&w, 100, 60);
@@ -426,9 +439,6 @@ pub(crate) mod tests {
             let pending = ctx.db.tab_leaderboard_pending();
             assert_eq!(pending.count(), 0);
             leaderboard_finish(ctx, id)?;
-            assert!(pending.id().delete(id)); // Existing request from before the upgrade.
-            migration_leaderboard_pending(ctx, COMPETITION)?;
-            migration_leaderboard_pending(ctx, COMPETITION)?;
             assert!(pending.id().find(id).is_some());
 
             // Simulate changed inputs so publication fails its requirements check.
@@ -444,7 +454,6 @@ pub(crate) mod tests {
             let pending = ctx.db.tab_leaderboard_pending();
             let failed = ctx.db.tab_completion().id().find(id).unwrap();
             assert!(failed.error.unwrap().contains("Monitoring inputs changed"));
-            migration_leaderboard_pending(ctx, COMPETITION)?;
             assert_eq!(pending.count(), 0);
             leaderboard_finish(ctx, id)?;
             assert_eq!(ctx.leaderboard_cutoff(id), failed.cutoff);
@@ -452,7 +461,6 @@ pub(crate) mod tests {
             ctx.monitoring_begin_finalization(monitor, ctx.timestamp)?;
             ctx.monitoring_publish(monitor)?;
             assert!(ctx.node_is_finished(board));
-            migration_leaderboard_pending(ctx, COMPETITION)?;
             assert_eq!(pending.count(), 0);
             Ok(())
         });

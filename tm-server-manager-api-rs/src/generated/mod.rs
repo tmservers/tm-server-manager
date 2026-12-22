@@ -1102,9 +1102,7 @@ pub enum Reducer {
     MigrationCurrentMapRecords {
         map_id: u32,
     },
-    MigrationLeaderboardPending {
-        competition_id: u32,
-    },
+    MigrationLeaderboardPending,
     MigrationLeaderboardToV3,
     MonitoringAcceptAvailable {
         id: u32,
@@ -1397,7 +1395,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::MemberRemove { .. } => "member_remove",
             Reducer::MigrationConnectionDataToV2 => "migration_connection_data_to_v2",
             Reducer::MigrationCurrentMapRecords { .. } => "migration_current_map_records",
-            Reducer::MigrationLeaderboardPending { .. } => "migration_leaderboard_pending",
+            Reducer::MigrationLeaderboardPending => "migration_leaderboard_pending",
             Reducer::MigrationLeaderboardToV3 => "migration_leaderboard_to_v3",
             Reducer::MonitoringAcceptAvailable { .. } => "monitoring_accept_available",
             Reducer::MonitoringConfigured { .. } => "monitoring_configured",
@@ -1805,12 +1803,9 @@ Reducer::MigrationCurrentMapRecords{
 }             => __sats::bsatn::to_vec(&migration_current_map_records_reducer::MigrationCurrentMapRecordsArgs {
                 map_id: map_id.clone(),
 }),
-            Reducer::MigrationLeaderboardPending{
-                competition_id,
-}             => __sats::bsatn::to_vec(&migration_leaderboard_pending_reducer::MigrationLeaderboardPendingArgs {
-                competition_id: competition_id.clone(),
-}),
-            Reducer::MigrationLeaderboardToV3 => __sats::bsatn::to_vec(&migration_leaderboard_to_v_3_reducer::MigrationLeaderboardToV3Args {
+            Reducer::MigrationLeaderboardPending => __sats::bsatn::to_vec(&migration_leaderboard_pending_reducer::MigrationLeaderboardPendingArgs {
+                }),
+Reducer::MigrationLeaderboardToV3 => __sats::bsatn::to_vec(&migration_leaderboard_to_v_3_reducer::MigrationLeaderboardToV3Args {
                 }),
 Reducer::MonitoringAcceptAvailable{
                 id,

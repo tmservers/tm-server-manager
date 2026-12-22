@@ -6,15 +6,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub(super) struct MigrationLeaderboardPendingArgs {
-    pub competition_id: u32,
-}
+pub(super) struct MigrationLeaderboardPendingArgs {}
 
 impl From<MigrationLeaderboardPendingArgs> for super::Reducer {
     fn from(args: MigrationLeaderboardPendingArgs) -> Self {
-        Self::MigrationLeaderboardPending {
-            competition_id: args.competition_id,
-        }
+        Self::MigrationLeaderboardPending
     }
 }
 
@@ -33,8 +29,8 @@ pub trait migration_leaderboard_pending {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`migration_leaderboard_pending:migration_leaderboard_pending_then`] to run a callback after the reducer completes.
-    fn migration_leaderboard_pending(&self, competition_id: u32) -> __sdk::Result<()> {
-        self.migration_leaderboard_pending_then(competition_id, |_, _| {})
+    fn migration_leaderboard_pending(&self) -> __sdk::Result<()> {
+        self.migration_leaderboard_pending_then(|_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `migration_leaderboard_pending` to run as soon as possible,
@@ -45,7 +41,6 @@ pub trait migration_leaderboard_pending {
     ///  and its status can be observed with the `callback`.
     fn migration_leaderboard_pending_then(
         &self,
-        competition_id: u32,
 
         callback: impl FnOnce(
             &super::ReducerEventContext,
@@ -58,7 +53,6 @@ pub trait migration_leaderboard_pending {
 impl migration_leaderboard_pending for super::RemoteReducers {
     fn migration_leaderboard_pending_then(
         &self,
-        competition_id: u32,
 
         callback: impl FnOnce(
             &super::ReducerEventContext,
@@ -66,9 +60,7 @@ impl migration_leaderboard_pending for super::RemoteReducers {
         ) + Send
         + 'static,
     ) -> __sdk::Result<()> {
-        self.imp.invoke_reducer_with_callback(
-            MigrationLeaderboardPendingArgs { competition_id },
-            callback,
-        )
+        self.imp
+            .invoke_reducer_with_callback(MigrationLeaderboardPendingArgs {}, callback)
     }
 }

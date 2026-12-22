@@ -53,7 +53,7 @@ Check `competition_schedules` for `Failed`. Look up the schedule ID in `competit
 
 If a live monitor freezes while a leaderboard is waiting, its finished result satisfies that input. If the leaderboard deadline came first, the module selects observed PBs at the earlier cutoff so later runs cannot count.
 
-When upgrading a database with outstanding leaderboard finishes, run `migration_leaderboard_pending(competition_id)` once per affected competition after publishing. This requires `LEADERBOARD_FINISH` and safely restores pending requests without changing their cutoffs. Fresh databases need no migration.
+When upgrading a database with outstanding leaderboard finishes, call `migration_leaderboard_pending()` once after publishing. Each call scans all competitions in one transaction. Repeating it preserves existing cutoffs and adds only missing pending IDs. Fresh databases need no migration.
 
 Inspect `competition_leaderboard_completions` for pending scans. A stopped monitor, missing credentials or an unavailable API can delay publication. Resume monitoring or restore credentials and retry with `leaderboard_finish` to retain the original cutoff. Use `leaderboard_accept_available` only if you intend to finalize with the data already collected.
 
