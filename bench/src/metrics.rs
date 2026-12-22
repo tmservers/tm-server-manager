@@ -151,3 +151,35 @@ reducer_wasm_time_usec{reducer="bench_a"} 2"#;
     assert!(Metrics::parse(&input.replace("sent_to_clients", "other")).is_err());
     assert!(Metrics::parse(&input.replace(" 1", " NaN")).is_err());
 }
+
+#[test]
+fn only_committed_benchmark_calls_and_module_tables_count() {
+    let input = r#"spacetime_num_rows_scanned_total{txn_type="Reducer"} 0
+spacetime_num_index_seeks_total{txn_type="Reducer"} 0
+spacetime_num_bytes_scanned_total{txn_type="Reducer"} 0
+spacetime_num_bytes_written_total{txn_type="Reducer"} 0
+spacetime_num_bytes_scanned_total{txn_type="Update"} 0
+spacetime_num_bytes_sent_to_clients_total{txn_type="Update"} 0
+reducer_wasmtime_fuel_used{reducer="bench_a"} 3
+reducer_wasmtime_fuel_used{reducer="bench_b"} 4
+reducer_wasmtime_fuel_used{reducer="client_connected"} 100
+reducer_wasm_time_usec{reducer="bench_a"} 2
+spacetime_num_txns_total{committed="true",reducer="bench_a",txn_type="Reducer"} 5
+spacetime_num_txns_total{committed="false",reducer="bench_a",txn_type="Reducer"} 1
+spacetime_num_txns_total{committed="true",reducer="client_connected",txn_type="Reducer"} 1
+spacetime_num_txns_total{committed="true",reducer="bench_a",txn_type="Update"} 6
+spacetime_num_table_rows{table_name="users"} 2
+spacetime_table_size_bytes{table_name="users"} 100
+spacetime_num_table_rows{table_name="st_table"} 50"#;
+    let m = Metrics::parse(input).unwrap();
+    assert_eq!((m.fuel, m.commits, m.updates), (7, 5, 6));
+    assert_eq!((m.stored_rows, m.storage), (2, 100));
+    assert_eq!(m.rows_of("users").unwrap(), 2);
+    assert!(m.rows_of("st_table").is_err());
+    assert_eq!(
+        m.table_report("a", &Metrics::default()),
+        "a,users,2,100,50,2,100\n"
+    );
+    let doubled = input.to_owned() + "\nspacetime_num_rows_scanned_total{txn_type=\"Reducer\"} 1";
+    assert!(Metrics::parse(&doubled).is_err());
+}
