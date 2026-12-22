@@ -131,6 +131,7 @@ thread_local! {
 fn bench_driver_load(
     ctx: &ReducerContext,
     mode: BuiltInMode,
+    settings: String,
     players: u32,
     races: u32,
 ) -> Result<(), String> {
@@ -150,18 +151,18 @@ fn bench_driver_load(
             }
         })
         .collect();
-    let mut log = InputLog::new("{}");
+    let mut log = InputLog::new(&settings);
     log.players(&accounts).match_start().map_start("bench");
     log.round(&driven).delivered().delivered();
 
     let source = tm_mode_driver_builtin::builtin(mode);
-    let mut bridge = RecordingDriver::start(source.as_ref(), "{}", DriverLimits::default())
+    let mut bridge = RecordingDriver::start(source.as_ref(), &settings, DriverLimits::default())
         .map_err(|e| e.to_string())?;
     let mut records = Vec::new();
     for input in &log.inputs {
         records.extend(bridge.apply(input).map_err(|e| e.to_string())?.0);
     }
-    ctx.match_driver_prepare(1, DriverMode::BuiltIn(mode), "{}");
+    ctx.match_driver_prepare(1, DriverMode::BuiltIn(mode), &settings);
     let setup = records
         .iter()
         .position(|r| matches!(r, DriverRecord::Player(_)))

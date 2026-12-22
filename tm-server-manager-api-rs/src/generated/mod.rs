@@ -191,6 +191,7 @@ pub mod match_chat_table;
 pub mod match_chat_type;
 pub mod match_configured_reducer;
 pub mod match_create_reducer;
+pub mod match_driver_progress_type;
 pub mod match_driver_record_reducer;
 pub mod match_driver_record_type;
 pub mod match_driver_standings_table;
@@ -269,6 +270,7 @@ pub mod monitoring_unconfigure_reducer;
 pub mod monitoring_v_1_type;
 pub mod my_competition_permissions_table;
 pub mod my_competition_permissions_type;
+pub mod my_match_driver_progress_table;
 pub mod my_match_driver_table;
 pub mod my_match_teams_table;
 pub mod my_match_ui_data_table;
@@ -640,6 +642,7 @@ pub use match_chat_table::*;
 pub use match_chat_type::MatchChat;
 pub use match_configured_reducer::match_configured;
 pub use match_create_reducer::match_create;
+pub use match_driver_progress_type::MatchDriverProgress;
 pub use match_driver_record_reducer::match_driver_record;
 pub use match_driver_record_type::MatchDriverRecord;
 pub use match_driver_standings_table::*;
@@ -718,6 +721,7 @@ pub use monitoring_unconfigure_reducer::monitoring_unconfigure;
 pub use monitoring_v_1_type::MonitoringV1;
 pub use my_competition_permissions_table::*;
 pub use my_competition_permissions_type::MyCompetitionPermissions;
+pub use my_match_driver_progress_table::*;
 pub use my_match_driver_table::*;
 pub use my_match_teams_table::*;
 pub use my_match_ui_data_table::*;
@@ -2272,6 +2276,7 @@ pub struct DbUpdate {
     monitoring_targets: __sdk::TableUpdate<MonitoringTargetV1>,
     my_competition_permissions: __sdk::TableUpdate<MyCompetitionPermissions>,
     my_match_driver: __sdk::TableUpdate<MatchDriver>,
+    my_match_driver_progress: __sdk::TableUpdate<MatchDriverProgress>,
     my_match_teams: __sdk::TableUpdate<DriverTeam>,
     my_match_ui_data: __sdk::TableUpdate<DriverNetUiData>,
     my_projects: __sdk::TableUpdate<ProjectV1>,
@@ -2456,6 +2461,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "my_match_driver" => db_update
                     .my_match_driver
                     .append(my_match_driver_table::parse_table_update(table_update)?),
+                "my_match_driver_progress" => db_update.my_match_driver_progress.append(
+                    my_match_driver_progress_table::parse_table_update(table_update)?,
+                ),
                 "my_match_teams" => db_update
                     .my_match_teams
                     .append(my_match_teams_table::parse_table_update(table_update)?),
@@ -2705,6 +2713,10 @@ impl __sdk::DbUpdate for DbUpdate {
         );
         diff.my_match_driver =
             cache.apply_diff_to_table::<MatchDriver>("my_match_driver", &self.my_match_driver);
+        diff.my_match_driver_progress = cache.apply_diff_to_table::<MatchDriverProgress>(
+            "my_match_driver_progress",
+            &self.my_match_driver_progress,
+        );
         diff.my_match_teams =
             cache.apply_diff_to_table::<DriverTeam>("my_match_teams", &self.my_match_teams);
         diff.my_match_ui_data = cache
@@ -2907,6 +2919,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "my_match_driver" => db_update
                     .my_match_driver
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "my_match_driver_progress" => db_update
+                    .my_match_driver_progress
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "my_match_teams" => db_update
                     .my_match_teams
@@ -3131,6 +3146,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "my_match_driver" => db_update
                     .my_match_driver
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "my_match_driver_progress" => db_update
+                    .my_match_driver_progress
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "my_match_teams" => db_update
                     .my_match_teams
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -3258,6 +3276,7 @@ pub struct AppliedDiff<'r> {
     monitoring_targets: __sdk::TableAppliedDiff<'r, MonitoringTargetV1>,
     my_competition_permissions: __sdk::TableAppliedDiff<'r, MyCompetitionPermissions>,
     my_match_driver: __sdk::TableAppliedDiff<'r, MatchDriver>,
+    my_match_driver_progress: __sdk::TableAppliedDiff<'r, MatchDriverProgress>,
     my_match_teams: __sdk::TableAppliedDiff<'r, DriverTeam>,
     my_match_ui_data: __sdk::TableAppliedDiff<'r, DriverNetUiData>,
     my_projects: __sdk::TableAppliedDiff<'r, ProjectV1>,
@@ -3519,6 +3538,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<MatchDriver>(
             "my_match_driver",
             &self.my_match_driver,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<MatchDriverProgress>(
+            "my_match_driver_progress",
+            &self.my_match_driver_progress,
             event,
         );
         callbacks.invoke_table_row_callbacks::<DriverTeam>(
@@ -4319,6 +4343,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         monitoring_targets_table::register_table(client_cache);
         my_competition_permissions_table::register_table(client_cache);
         my_match_driver_table::register_table(client_cache);
+        my_match_driver_progress_table::register_table(client_cache);
         my_match_teams_table::register_table(client_cache);
         my_match_ui_data_table::register_table(client_cache);
         my_projects_table::register_table(client_cache);
@@ -4345,6 +4370,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "event_raw_server_method",
         "event_raw_server_state",
         "my_match_driver",
+        "my_match_driver_progress",
         "my_match_teams",
         "my_match_ui_data",
         "my_projects",

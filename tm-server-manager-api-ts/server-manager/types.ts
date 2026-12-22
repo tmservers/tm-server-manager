@@ -1361,6 +1361,12 @@ export const MatchDriver = __t.object("MatchDriver", {
 });
 export type MatchDriver = __Infer<typeof MatchDriver>;
 
+export const MatchDriverProgress = __t.object("MatchDriverProgress", {
+  session: __t.u32(),
+  lastSeq: __t.u32(),
+});
+export type MatchDriverProgress = __Infer<typeof MatchDriverProgress>;
+
 // The tagged union or sum type for the algebraic type `MatchDriverState`.
 export const MatchDriverState = __t.enum("MatchDriverState", {
   Running: __t.unit(),

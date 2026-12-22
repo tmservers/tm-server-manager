@@ -661,7 +661,7 @@ Leaderboards rank a driver match by its stored standings (`TmMode::Driver`). The
 races of driver matches are no longer scored or stored, the rest of the match flow still comes
 through `post_event`. Preparing a driver match starts the mode once, so settings it rejects keep
 the match from taking a server. The views `match_driver_standings` and `match_race_laps` show the
-scores to the competition, `my_match_driver` tells a bridge how far the log of its match is: after
+scores to the competition, `my_match_driver_progress` tells a bridge how far the log of its match is: after
 it lost the connection, it sends the records after it again.
 
 The host measures its calls with the clock of `std`, which panics in a module. There the clock

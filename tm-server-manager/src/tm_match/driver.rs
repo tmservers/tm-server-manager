@@ -629,6 +629,23 @@ fn match_race_laps(ctx: &ViewContext, match_id: u32) -> Vec<MatchRaceLap> {
 
 /// How far the log of the driver of the match of the server is, for its bridge: it
 /// sends the records after it again, e.g. after it lost its connection.
+/// It changes with every record, so it only has what the bridge needs.
+#[view(accessor = my_match_driver_progress, public)]
+fn my_match_driver_progress(ctx: &ViewContext) -> Option<MatchDriverProgress> {
+    my_match_driver(ctx).map(|driver| MatchDriverProgress {
+        session: driver.session,
+        last_seq: driver.last_seq,
+    })
+}
+
+/// The run of the driver the log is of and the record stored last, 0 before the first.
+#[derive(Debug, Clone, PartialEq, Eq, SpacetimeType)]
+pub struct MatchDriverProgress {
+    pub session: u32,
+    pub last_seq: u32,
+}
+
+/// Superseded by [`my_match_driver_progress`], only kept for the bridges which still use it.
 #[view(accessor = my_match_driver, public)]
 fn my_match_driver(ctx: &ViewContext) -> Option<MatchDriver> {
     let server_id = ctx.server_id().ok()?;

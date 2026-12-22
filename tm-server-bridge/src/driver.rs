@@ -227,13 +227,13 @@ fn resend_missing() {
     let delay = resend_delay(RESENDS.fetch_add(1, Ordering::Relaxed));
     tokio::spawn(async move {
         use spacetimedb_sdk::Table;
-        use tm_server_manager_api_rs::MyMatchDriverTableAccess;
+        use tm_server_manager_api_rs::MyMatchDriverProgressTableAccess;
         tokio::time::sleep(delay).await;
         RESEND_PENDING.store(false, Ordering::Relaxed);
         let stored = SPACETIME
             .read()
             .db
-            .my_match_driver()
+            .my_match_driver_progress()
             .iter()
             .next()
             .map(|driver| (driver.session, driver.last_seq));

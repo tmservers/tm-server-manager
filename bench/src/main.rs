@@ -43,12 +43,17 @@ fn receive(ws: &mut WebSocket<TcpStream>) -> Result<(Value, usize)> {
     }
 }
 
-fn connect(addr: SocketAddr, protocol: &str) -> Result<WebSocket<TcpStream>> {
+fn connect(addr: SocketAddr, protocol: &str, token: &str) -> Result<WebSocket<TcpStream>> {
     let url = format!("ws://{addr}/v1/database/bench/subscribe?compression=None");
     let mut request = url.into_client_request()?;
     request
         .headers_mut()
         .insert("Sec-WebSocket-Protocol", protocol.parse()?);
+    if !token.is_empty() {
+        request
+            .headers_mut()
+            .insert("Authorization", format!("Bearer {token}").parse()?);
+    }
     let stream = TcpStream::connect(addr)?;
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     stream.set_nodelay(true)?;
@@ -174,10 +179,11 @@ fn run(binary: Option<OsString>) -> Result<String> {
 
     let mut bench = Bench {
         // Connection lifecycle reducers stay outside all samples.
-        ws: connect(addr, "v1.json.spacetimedb")?,
+        ws: connect(addr, "v1.json.spacetimedb", "")?,
+        token: String::new(),
         addr,
         subscribers: Vec::new(),
-        new_users: 0,
+        pushed: 0,
         http,
         url: format!("{base}/metrics"),
         calls: 0,
@@ -194,10 +200,10 @@ fn run(binary: Option<OsString>) -> Result<String> {
         "{},net_table_B,fuel,us,request_B,response_B,initial_B,est_TeV_per_M_calls\n",
         bench.report.trim_end()
     );
-    ensure!(
-        receive(&mut bench.ws)?.0["IdentityToken"].is_object(),
-        "Expected identity"
-    );
+    bench.token = receive(&mut bench.ws)?.0["IdentityToken"]["token"]
+        .as_str()
+        .context("Expected identity")?
+        .into();
     scenarios(&mut bench)?;
     fs::write(target.join("bench.csv"), &bench.csv)?;
     fs::write(target.join("bench-tables.csv"), &bench.tables)?;
@@ -275,7 +281,7 @@ fn scenarios(b: &mut Bench) -> Result<()> {
     })?;
     b.call("bench_driver_verify", json!([1002]))?;
 
-    b.call("bench_driver_load", json!([{"RoundsV1": []}, 64, 1]))?;
+    b.call("bench_driver_load", json!([{"RoundsV1": []}, "{}", 64, 1]))?;
     // Every player is named, starts and passes two checkpoints and the finish.
     b.stream("driver/round/64-players/races", 64 * 5)?;
     b.stream("driver/round/64-players/end", 2)?;
@@ -284,7 +290,10 @@ fn scenarios(b: &mut Bench) -> Result<()> {
     b.stream("driver/round/64-players/recover", 1)?;
     b.call("bench_driver_verify_match", json!([64, 1]))?;
 
-    b.call("bench_driver_load", json!([{"TimeAttackV1": []}, 1, 100]))?;
+    b.call(
+        "bench_driver_load",
+        json!([{"TimeAttackV1": []}, "{}", 1, 100]),
+    )?;
     // The player is named, then every restart is a start and a checkpoint.
     b.stream("driver/restarts/1-10", 1 + 10 * 2)?;
     b.stream("driver/restarts/11-90", 80 * 2)?;
@@ -294,6 +303,18 @@ fn scenarios(b: &mut Bench) -> Result<()> {
     b.call("bench_driver_forget", json!([]))?;
     b.stream("driver/restarts/recover", 1)?;
     b.call("bench_driver_verify_match", json!([1, 100]))?;
+
+    let settings = r#"{"points_repartition": [10, 6, 4], "rounds_per_map": 5}"#;
+    b.call(
+        "bench_driver_load",
+        json!([{"RoundsV1": []}, settings, 64, 1]),
+    )?;
+    // The caller is the server of the match, its bridge follows the log.
+    b.subscribe("SELECT * FROM my_match_driver_progress", &b.token.clone())?;
+    b.pushed = 1;
+    b.stream("driver/round/64-players/bridge", 64 * 5)?;
+    b.pushed = 0;
+    b.subscribers.clear();
 
     b.call("bench_ingest", json!([0, 0]))?;
     b.sample("records/unchanged", TICKS, "bench_ingest", |_| {
@@ -314,18 +335,18 @@ fn scenarios(b: &mut Bench) -> Result<()> {
     let mut page = 1;
     for subscribers in [0, 1, 10, 100] {
         while b.subscribers.len() < subscribers {
-            b.subscribe_users()?;
+            b.subscribe("SELECT * FROM users", "")?;
         }
         // Waiting for the counters of an unchanged page drains the initial rows.
         b.call("bench_ingest", json!([0, TICKS]))?;
-        b.new_users = 100;
+        b.pushed = 100 * USER_BYTES;
         b.sample(
             &format!("records/new/{subscribers}-subscribers"),
             TICKS,
             "bench_ingest",
             |i| json!([page + i, 0]),
         )?;
-        b.new_users = 0;
+        b.pushed = 0;
         page += TICKS;
         b.check_rows("tab_current_map_record", page * 100)?;
     }
@@ -334,10 +355,11 @@ fn scenarios(b: &mut Bench) -> Result<()> {
 
 struct Bench {
     ws: WebSocket<TcpStream>,
+    token: String,
     addr: SocketAddr,
     subscribers: Vec<WebSocket<TcpStream>>,
-    /// Users every call has to send to every subscriber.
-    new_users: usize,
+    /// The least bytes every call has to send to every subscriber, 0 if it sends nothing.
+    pushed: usize,
     http: Client,
     url: String,
     calls: u64,
@@ -370,11 +392,11 @@ impl Bench {
         let fuel = tx["energy_quanta_used"]["quanta"]
             .as_u64()
             .context("Missing fuel")?;
-        if self.new_users > 0 {
+        if self.pushed > 0 {
             for ws in &mut self.subscribers {
                 let bytes = receive_bsatn(ws, TRANSACTION_UPDATE_LIGHT)?;
                 ensure!(
-                    bytes >= self.new_users * USER_BYTES,
+                    bytes >= self.pushed,
                     "{reducer}: a subscriber got only {bytes} bytes"
                 );
             }
@@ -383,13 +405,12 @@ impl Bench {
     }
 
     /// Subscribes like the SDKs do, whose rows keep their size whatever the ids in them are.
-    fn subscribe_users(&mut self) -> Result<()> {
-        let mut ws = connect(self.addr, "v1.bsatn.spacetimedb")?;
+    fn subscribe(&mut self, query: &str, token: &str) -> Result<()> {
+        let mut ws = connect(self.addr, "v1.bsatn.spacetimedb", token)?;
         receive_bsatn(&mut ws, IDENTITY_TOKEN)?;
-        let query = b"SELECT * FROM users";
         // Subscribe with an array of one query and a request id.
         let mut request = vec![1, 1, 0, 0, 0, query.len() as u8, 0, 0, 0];
-        request.extend(query);
+        request.extend(query.as_bytes());
         request.extend([0; 4]);
         ws.send(Message::binary(request))?;
         self.initial += receive_bsatn(&mut ws, INITIAL_SUBSCRIPTION)?;

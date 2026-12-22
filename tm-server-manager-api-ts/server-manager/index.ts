@@ -208,6 +208,7 @@ import MonitoringMapsRow from "./monitoring_maps_table";
 import MonitoringTargetsRow from "./monitoring_targets_table";
 import MyCompetitionPermissionsRow from "./my_competition_permissions_table";
 import MyMatchDriverRow from "./my_match_driver_table";
+import MyMatchDriverProgressRow from "./my_match_driver_progress_table";
 import MyMatchTeamsRow from "./my_match_teams_table";
 import MyMatchUiDataRow from "./my_match_ui_data_table";
 import MyProjectsRow from "./my_projects_table";
@@ -631,6 +632,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyMatchDriverRow),
+  myMatchDriverProgress: __table({
+    name: 'my_match_driver_progress',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyMatchDriverProgressRow),
   myMatchTeams: __table({
     name: 'my_match_teams',
     indexes: [
@@ -992,6 +1000,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "my_competition_permissions": Omit<typeof tablesSchema.schemaType.tables["myCompetitionPermissions"], "accessorName"> & { readonly accessorName: "my_competition_permissions" };
     /** @deprecated Use `myMatchDriver` instead. This alias will be removed in the next major version. */
     readonly "my_match_driver": Omit<typeof tablesSchema.schemaType.tables["myMatchDriver"], "accessorName"> & { readonly accessorName: "my_match_driver" };
+    /** @deprecated Use `myMatchDriverProgress` instead. This alias will be removed in the next major version. */
+    readonly "my_match_driver_progress": Omit<typeof tablesSchema.schemaType.tables["myMatchDriverProgress"], "accessorName"> & { readonly accessorName: "my_match_driver_progress" };
     /** @deprecated Use `myMatchTeams` instead. This alias will be removed in the next major version. */
     readonly "my_match_teams": Omit<typeof tablesSchema.schemaType.tables["myMatchTeams"], "accessorName"> & { readonly accessorName: "my_match_teams" };
     /** @deprecated Use `myMatchUiData` instead. This alias will be removed in the next major version. */
@@ -1096,6 +1106,7 @@ const tableAccessorAliases = {
   "monitoring_targets": "monitoringTargets",
   "my_competition_permissions": "myCompetitionPermissions",
   "my_match_driver": "myMatchDriver",
+  "my_match_driver_progress": "myMatchDriverProgress",
   "my_match_teams": "myMatchTeams",
   "my_match_ui_data": "myMatchUiData",
   "my_projects": "myProjects",
@@ -1237,6 +1248,8 @@ export type Tables = __TablesBase & {
   readonly "my_competition_permissions": __TablesBase["myCompetitionPermissions"];
   /** @deprecated Use `myMatchDriver` instead. This alias will be removed in the next major version. */
   readonly "my_match_driver": __TablesBase["myMatchDriver"];
+  /** @deprecated Use `myMatchDriverProgress` instead. This alias will be removed in the next major version. */
+  readonly "my_match_driver_progress": __TablesBase["myMatchDriverProgress"];
   /** @deprecated Use `myMatchTeams` instead. This alias will be removed in the next major version. */
   readonly "my_match_teams": __TablesBase["myMatchTeams"];
   /** @deprecated Use `myMatchUiData` instead. This alias will be removed in the next major version. */

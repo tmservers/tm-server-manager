@@ -37,6 +37,7 @@ driver/restarts/91-99,18,99,108,2340,1422,0,0,27
 driver/restarts/finish-and-end,6,34,37,826,499,0,0,8
 driver/restarts/warm,1,4,4,95,38,0,0,1
 driver/restarts/recover,1,215,5,5871,38,0,0,1
+driver/round/64-players/bridge,320,6784,4896,207232,45888,5120,5120,448
 records/unchanged,20,4000,4000,80000,40000,0,0,0
 records/improved,20,6000,6000,80000,80000,0,0,2000
 standings/current,20,2000,20,40000,0,0,0,0
