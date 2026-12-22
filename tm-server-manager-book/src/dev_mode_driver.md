@@ -572,7 +572,7 @@ scores table is the UI module `Race_ScoresTable`, a manialink in such a layer.
   highlighted too.
 - Names and club tags come from the netvars of the players, so they stay known after a player
   left.
-  Nothing fills in club tags and zones yet, so the table falls back to the club tags of the
+  The bridge does not pass the club tags and zones of the manager on yet, so the table falls back to the club tags of the
   connected players from `Scores` on the client. Logins for spectating always come from there.
 - While a player watches someone else (`InputPlayer != GUIPlayer`, as a spectator or after
   finishing), clicking a player who still races spectates them with

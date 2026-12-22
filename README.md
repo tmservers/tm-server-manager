@@ -33,6 +33,19 @@ Without credentials, records still ingest and unnamed users retain their
 numeric fallback. After provisioning credentials, reconnect a client and
 verify the public `users` subscription before rolling out the panel update.
 
+## Trackmania club tags and zones
+
+Club tags and zones need a Trackmania service account, the OAuth application above
+and dedicated server logins have no access to them. Create one on trackmania.com,
+preferably with a separate Ubisoft account, and supply `NADEO_SERVICE_LOGIN` and
+`NADEO_SERVICE_PASSWORD` the same way as the OAuth credentials.
+
+The first client connection with credentials configured queues all existing users,
+new ones join when they are created. The worker looks up 50 users every five
+seconds while work remains and refreshes each user after a week. Rows that did not
+change are not written. If Nadeo rejects an account, the worker isolates it and
+tries it again after a day. Zones look like `World|Europe|Germany`.
+
 # Docker Compose Example to connect a server.
 The simplest way is `tmservers-aio`, one container with the bridge and a Trackmania server.
 The server in it is patched to accept maps over the usual ~7 MB limit.

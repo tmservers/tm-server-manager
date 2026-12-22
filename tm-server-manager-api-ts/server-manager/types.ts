@@ -1922,6 +1922,28 @@ export const PointsLimit = __t.enum("PointsLimit", {
 });
 export type PointsLimit = __Infer<typeof PointsLimit>;
 
+export const ProfileJob = __t.object("ProfileJob", {
+  userId: __t.u32(),
+  due: __t.timestamp(),
+});
+export type ProfileJob = __Infer<typeof ProfileJob>;
+
+export const ProfileTick = __t.object("ProfileTick", {
+  id: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type ProfileTick = __Infer<typeof ProfileTick>;
+
+export const ProfileWorker = __t.object("ProfileWorker", {
+  id: __t.u8(),
+  coreToken: __t.string(),
+  liveToken: __t.string(),
+  tokensExpire: __t.timestamp(),
+  retry: __t.timestamp(),
+  suspects: __t.u32(),
+});
+export type ProfileWorker = __Infer<typeof ProfileWorker>;
+
 // The tagged union or sum type for the algebraic type `ProjectKind`.
 export const ProjectKind = __t.enum("ProjectKind", {
   Tournament: __t.unit(),

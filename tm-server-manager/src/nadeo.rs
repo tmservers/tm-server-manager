@@ -7,14 +7,14 @@ use spacetimedb::{
     http::Request, procedure, reducer, table, view,
 };
 
-const CORE: &str = "https://prod.trackmania.core.nadeo.online";
+pub(crate) const CORE: &str = "https://prod.trackmania.core.nadeo.online";
 const LIVE: &str =
     "https://live-services.trackmania.nadeo.live/api/token/leaderboard/group/Personal_Best/map";
 
 #[derive(Clone, SpacetimeType, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct NadeoTokenPairV1 {
-    access_token: String,
+pub(crate) struct NadeoTokenPairV1 {
+    pub access_token: String,
     refresh_token: String,
 }
 
@@ -116,6 +116,19 @@ pub(crate) trait NadeoHttp {
         auth: String,
         audience: Option<&str>,
     ) -> Result<T, Failure>;
+    /// GET without a body, POST with one.
+    fn nadeo_request<T: serde::de::DeserializeOwned>(
+        &mut self,
+        url: String,
+        auth: String,
+        body: Option<String>,
+    ) -> Result<T, Failure>;
+    fn nadeo_login(
+        &mut self,
+        login: &str,
+        password: &str,
+        audience: &str,
+    ) -> Result<NadeoTokenPairV1, Failure>;
 }
 impl NadeoHttp for ProcedureContext {
     fn nadeo_send<T: serde::de::DeserializeOwned>(
@@ -124,8 +137,18 @@ impl NadeoHttp for ProcedureContext {
         auth: String,
         audience: Option<&str>,
     ) -> Result<T, Failure> {
+        let body = audience.map(|a| format!(r#"{{"audience":"{a}"}}"#));
+        self.nadeo_request(url, auth, body)
+    }
+
+    fn nadeo_request<T: serde::de::DeserializeOwned>(
+        &mut self,
+        url: String,
+        auth: String,
+        body: Option<String>,
+    ) -> Result<T, Failure> {
         let request = Request::builder()
-            .method(if audience.is_some() { "POST" } else { "GET" })
+            .method(if body.is_some() { "POST" } else { "GET" })
             .uri(url)
             .header(
                 "User-Agent",
@@ -133,13 +156,23 @@ impl NadeoHttp for ProcedureContext {
             )
             .header("Authorization", auth)
             .header("Content-Type", "application/json")
-            .body(
-                audience
-                    .map(|a| format!(r#"{{"audience":"{a}"}}"#))
-                    .unwrap_or_default(),
-            )
+            .body(body.unwrap_or_default())
             .map_err(|_| Failure::Other("Invalid Nadeo request".into()))?;
         send_json(self, request)
+    }
+
+    fn nadeo_login(
+        &mut self,
+        login: &str,
+        password: &str,
+        audience: &str,
+    ) -> Result<NadeoTokenPairV1, Failure> {
+        let basic = BASE64_STANDARD.encode(format!("{login}:{password}"));
+        self.nadeo_send(
+            format!("{CORE}/v2/authentication/token/basic"),
+            format!("Basic {basic}"),
+            Some(audience),
+        )
     }
 }
 
@@ -188,17 +221,9 @@ pub(crate) fn competition_nadeo_account_set(
     password: String,
 ) -> Result<(), String> {
     ctx.try_with_tx(|tx| tx.authorize_nadeo_account(competition_id))?;
-    let basic = format!(
-        "Basic {}",
-        BASE64_STANDARD.encode(format!("{login}:{password}"))
-    );
-    let mut token = |a| {
-        ctx.nadeo_send::<NadeoTokenPairV1>(
-            format!("{CORE}/v2/authentication/token/basic"),
-            basic.clone(),
-            Some(a),
-        )
-        .map_err(|e| e.to_string())
+    let mut token = |audience| {
+        ctx.nadeo_login(&login, &password, audience)
+            .map_err(|e| e.to_string())
     };
     let core = token("NadeoServices")?;
     let live = token("NadeoLiveServices")?;

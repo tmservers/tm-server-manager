@@ -2,6 +2,7 @@ use spacetimedb::{AnonymousViewContext, Identity, Query, Table, Uuid, ViewContex
 
 use crate::authorization::Authorization;
 pub(crate) mod names;
+pub(crate) mod profiles;
 
 #[table(accessor= tab_user, vis_private)]
 pub struct UserV1 {
@@ -202,6 +203,7 @@ impl<Db: spacetimedb::CtxDbWrite> UserWrite for Db {
             if user.name.trim().is_empty() {
                 names::enqueue(self, user.id);
             }
+            profiles::enqueue(self, user.id);
             self.db()
                 .tab_user_ids_map()
                 .try_insert(UserIdsMap::new(user.account_id, user.id))?;
