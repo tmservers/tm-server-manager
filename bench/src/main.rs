@@ -27,10 +27,10 @@ impl Drop for Server {
     }
 }
 
-fn receive(ws: &mut WebSocket<TcpStream>) -> Result<Value> {
+fn receive(ws: &mut WebSocket<TcpStream>) -> Result<(Value, usize)> {
     loop {
         match ws.read()? {
-            Message::Text(body) => return Ok(serde_json::from_str(&body)?),
+            Message::Text(body) => return Ok((serde_json::from_str(&body)?, body.len())),
             Message::Ping(_) | Message::Pong(_) => continue,
             other => bail!("Unexpected WebSocket message: {other:?}"),
         }
@@ -145,7 +145,7 @@ fn run(binary: Option<OsString>) -> Result<String> {
     stream.set_nodelay(true)?;
     let (mut ws, _) = tungstenite::client(request, stream)?;
     ensure!(
-        receive(&mut ws)?["IdentityToken"].is_object(),
+        receive(&mut ws)?.0["IdentityToken"].is_object(),
         "Expected identity"
     );
     let mut bench = Bench {
@@ -153,14 +153,22 @@ fn run(binary: Option<OsString>) -> Result<String> {
         http,
         url: format!("{base}/metrics"),
         calls: 0,
+        sent: 0,
+        received: 0,
+        initial: 0,
+        tables: "scenario,table,rows,allocated_B,allocated_B_per_row,delta_rows,delta_B\n".into(),
         report: String::from(
             "scenario,calls,rows,seeks,read_B,write_B,update_read_B,update_sent_B,net_rows\n",
         ),
         csv: String::new(),
     };
-    bench.csv = format!("{},net_table_B,fuel,us\n", bench.report.trim_end());
+    bench.csv = format!(
+        "{},net_table_B,fuel,us,request_B,response_B,initial_B\n",
+        bench.report.trim_end()
+    );
     scenarios(&mut bench)?;
     fs::write(target.join("bench.csv"), &bench.csv)?;
+    fs::write(target.join("bench-tables.csv"), &bench.tables)?;
     print!("{}", bench.csv);
     Ok(bench.report)
 }
@@ -228,7 +236,8 @@ fn scenarios(b: &mut Bench) -> Result<()> {
         }})
         .to_string(),
     ))?;
-    let reply = receive(&mut b.ws)?;
+    let (reply, bytes) = receive(&mut b.ws)?;
+    b.initial = bytes;
     ensure!(
         reply["InitialSubscription"]["request_id"] == 1,
         "Subscription failed: {reply}"
@@ -247,6 +256,10 @@ struct Bench {
     http: Client,
     url: String,
     calls: u64,
+    sent: usize,
+    received: usize,
+    initial: usize,
+    tables: String,
     report: String,
     csv: String,
 }
@@ -254,13 +267,16 @@ struct Bench {
 impl Bench {
     fn call(&mut self, reducer: &str, args: Value) -> Result<u64> {
         self.calls += 1;
-        self.ws.send(Message::text(
+        let request = Message::text(
             json!({"CallReducer": {
                 "reducer": reducer, "args": args.to_string(), "request_id": self.calls, "flags": 0
             }})
             .to_string(),
-        ))?;
-        let reply = receive(&mut self.ws)?;
+        );
+        self.sent += request.len();
+        self.ws.send(request)?;
+        let (reply, bytes) = receive(&mut self.ws)?;
+        self.received += bytes;
         let tx = &reply["TransactionUpdate"];
         ensure!(
             tx["reducer_call"]["request_id"] == self.calls && tx["status"]["Committed"].is_object(),
@@ -279,6 +295,7 @@ impl Bench {
         args: impl Fn(u64) -> Value,
     ) -> Result<()> {
         let before = self.metrics()?;
+        let (sent, received) = (self.sent, self.received);
         let mut fuel = 0;
         for i in 0..count {
             fuel += self.call(reducer, args(i))?;
@@ -300,10 +317,14 @@ impl Bench {
         );
         self.report.push_str(&format!("{line}\n"));
         self.csv.push_str(&format!(
-            "{line},{},{fuel},{}\n",
+            "{line},{},{fuel},{},{},{},{}\n",
             after.storage - before.storage,
-            after.micros - before.micros
+            after.micros - before.micros,
+            self.sent - sent,
+            self.received - received,
+            std::mem::take(&mut self.initial)
         ));
+        self.tables.push_str(&after.table_report(name, &before));
         Ok(())
     }
 
@@ -323,6 +344,7 @@ impl Bench {
 
     fn metrics(&self) -> Result<Metrics> {
         // The last transaction can still be queued for reporting after its reply.
+        let mut caught_up = false;
         for _ in 0..100 {
             let text = self
                 .http
@@ -332,6 +354,12 @@ impl Bench {
                 .text()?;
             let metrics = Metrics::parse(&text)?;
             if metrics.commits == self.calls && metrics.updates == self.calls {
+                // A scrape may collect table gauges before the last commit counter.
+                // Discard the first matching scrape, then read the settled gauges.
+                if !caught_up {
+                    caught_up = true;
+                    continue;
+                }
                 ensure!(
                     metrics.storage > 0 && metrics.fuel > 0,
                     "Missing storage or fuel metrics"

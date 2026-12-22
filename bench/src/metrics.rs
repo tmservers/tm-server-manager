@@ -25,6 +25,27 @@ pub struct Metrics {
 }
 
 impl Metrics {
+    pub fn table_report(&self, scenario: &str, before: &Self) -> String {
+        let mut csv = String::new();
+        for (name, t) in &self.tables {
+            let old = before.tables.get(name);
+            let rows = t.rows as i64 - old.map_or(0, |v| v.rows as i64);
+            let bytes = t.bytes as i64 - old.map_or(0, |v| v.bytes as i64);
+            if rows != 0 || bytes != 0 {
+                let average = t
+                    .bytes
+                    .checked_div(t.rows)
+                    .map(|v| v.to_string())
+                    .unwrap_or_default();
+                csv.push_str(&format!(
+                    "{scenario},{name},{},{},{average},{rows},{bytes}\n",
+                    t.rows, t.bytes
+                ));
+            }
+        }
+        csv
+    }
+
     // One isolated database. Only bench_* reducers execute inside measured intervals.
     pub fn parse(text: &str) -> Result<Self> {
         let mut m = Self::default();

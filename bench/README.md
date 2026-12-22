@@ -27,7 +27,13 @@ It checks that Wasmtime fuel matches the sum of the transaction replies.
 | update_read_B, update_sent_B | Incremental subscription bytes scanned and sent, excluding initial sync, transport overhead and other message classes |
 | net_rows | Change in non-system row counts, including materialized views |
 | net_table_B | Change in reported non-system table size at page granularity. Deleting rows can leave allocated pages in place. |
+| request_B, response_B | WebSocket JSON bytes for measured calls and replies, excluding framing, control traffic and compression |
+| initial_B | Initial subscription reply bytes outside the sample |
 | fuel, us | WASM fuel and host-reported microseconds for benchmark reducers |
+
+See `target/bench-tables.csv` for row and allocation changes per table and
+sample. Allocated bytes per row includes empty page space. Initial setup is
+excluded. These gauges do not break out index keys or blob storage.
 
 Git tracks the stable columns through the [insta snapshot](src/snapshots/tm_server_manager_bench__resource_costs.snap).
 Review changes with `cargo insta review` after a local test. Commit intended
