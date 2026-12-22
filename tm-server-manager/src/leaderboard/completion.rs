@@ -27,6 +27,56 @@ pub(crate) struct LeaderboardCompletionV1 {
     required: Vec<LeaderboardScanRequirementV1>,
     error: Option<String>,
 }
+
+// Keep only the IDs needed by the dispatcher. Completion rows own the scan requirements.
+#[table(accessor=tab_leaderboard_pending,vis_private)]
+struct LeaderboardPendingV1 {
+    #[primary_key]
+    id: u32,
+}
+
+impl LeaderboardCompletionV1 {
+    fn pending_since(&self) -> Option<Timestamp> {
+        self.requested
+            .filter(|_| self.finalized_at.is_none() && self.error.is_none())
+    }
+
+    fn enqueue(&self, ctx: &ReducerContext) {
+        let pending = ctx.db.tab_leaderboard_pending();
+        if pending.id().find(self.id).is_none() {
+            pending.insert(LeaderboardPendingV1 { id: self.id });
+        }
+    }
+
+    fn save(self, ctx: &ReducerContext) -> Self {
+        if self.pending_since().is_some() {
+            self.enqueue(ctx);
+        } else {
+            ctx.db.tab_leaderboard_pending().id().delete(self.id);
+        }
+        ctx.db.tab_completion().id().update(self)
+    }
+}
+
+/// Backfill outstanding requests from before the pending table existed.
+#[reducer]
+fn migration_leaderboard_pending(ctx: &ReducerContext, competition_id: u32) -> Result<(), String> {
+    ctx.auth_builder(competition_id)
+        .permission(CompetitionPermissionsV1::LEADERBOARD_FINISH)
+        .authorize()?;
+    for row in ctx
+        .db
+        .tab_completion()
+        .competition_id()
+        .filter(competition_id)
+    {
+        if row.pending_since().is_some() {
+            row.enqueue(ctx);
+        }
+    }
+    Ok(())
+}
+
 #[table(accessor=tab_final_result,vis_private)]
 struct LeaderboardFinalResultV1 {
     #[primary_key]
@@ -206,13 +256,10 @@ impl LeaderboardFinalization for ReducerContext {
                 self.map_scan_request(s.map_id, s.limit);
             }
         }
-        let row = self.db.tab_completion().id().update(row);
-        self.leaderboard_check_pending(row)
+        self.leaderboard_check_pending(row.save(self))
     }
     fn leaderboard_check_pending(&self, row: LeaderboardCompletionV1) -> Result<(), String> {
-        if let Some(since) = row.requested
-            && row.finalized_at.is_none()
-            && row.error.is_none()
+        if let Some(since) = row.pending_since()
             && row.required.iter().all(|s| {
                 self.monitoring_find(s.monitoring_id)
                     .is_ok_and(|m| m.is_finished())
@@ -224,12 +271,13 @@ impl LeaderboardFinalization for ReducerContext {
         Ok(())
     }
     fn leaderboard_monitor_finished(&self, monitor: u32) {
-        for mut row in self.db.tab_completion().iter().filter(|r| {
-            r.finalized_at.is_none() && r.required.iter().any(|s| s.monitoring_id == monitor)
-        }) {
-            if let Err(error) = self.leaderboard_check_pending(row.clone()) {
+        for pending in self.db.tab_leaderboard_pending().iter() {
+            if let Some(mut row) = self.db.tab_completion().id().find(pending.id)
+                && row.required.iter().any(|s| s.monitoring_id == monitor)
+                && let Err(error) = self.leaderboard_check_pending(row.clone())
+            {
                 row.error = Some(error);
-                self.db.tab_completion().id().update(row);
+                row.save(self);
             }
         }
     }
@@ -253,7 +301,7 @@ impl LeaderboardFinalization for ReducerContext {
         row.finalized_at = Some(self.timestamp);
         row.error = None;
         let node = NodeHandle::LeaderboardV1(row.id);
-        self.db.tab_completion().id().update(row);
+        row.save(self);
         internal_graph_resolution_node_finished(self, node)
     }
 }
@@ -264,9 +312,8 @@ impl LeaderboardCompletionPoll for ProcedureContext {
     fn poll_leaderboard_completions(&mut self) {
         let pending = self.with_tx(|tx| {
             tx.db
-                .tab_completion()
+                .tab_leaderboard_pending()
                 .iter()
-                .filter(|r| r.requested.is_some() && r.finalized_at.is_none() && r.error.is_none())
                 .map(|r| r.id)
                 .collect::<Vec<_>>()
         });
@@ -281,10 +328,10 @@ impl LeaderboardCompletionPoll for ProcedureContext {
             if let Err(error) = outcome {
                 self.with_tx(|tx| {
                     if let Some(mut row) = tx.db.tab_completion().id().find(id)
-                        && row.finalized_at.is_none()
+                        && row.pending_since().is_some()
                     {
                         row.error = Some(error.clone());
-                        tx.db.tab_completion().id().update(row);
+                        row.save(tx);
                     }
                 });
             }
@@ -314,6 +361,7 @@ pub(crate) fn leaderboard_manual_completion(
     if enabled {
         ctx.leaderboard_set_manual(id, lb.parent_id)
     } else {
+        ctx.db.tab_leaderboard_pending().id().delete(id);
         ctx.db.tab_completion().id().delete(id);
     }
     Ok(())
@@ -367,6 +415,50 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn pending_requests_survive_upgrade_and_monitor_completion_wakes_retries() {
+        use crate::monitoring::MonitoringFinalization;
+        let w = World::new();
+        let monitor = crate::monitoring::tests::setup(&w, 100, 60);
+        let board = manual_board(&w);
+        let id = board.id();
+        w.feed(board, NodeHandle::MonitoringV1(monitor), vec![]);
+        w.as_owner(|ctx| {
+            let pending = ctx.db.tab_leaderboard_pending();
+            assert_eq!(pending.count(), 0);
+            leaderboard_finish(ctx, id)?;
+            assert!(pending.id().delete(id)); // Existing request from before the upgrade.
+            migration_leaderboard_pending(ctx, COMPETITION)?;
+            migration_leaderboard_pending(ctx, COMPETITION)?;
+            assert!(pending.id().find(id).is_some());
+
+            // Simulate changed inputs so publication fails its requirements check.
+            let mut row = ctx.db.tab_completion().id().find(id).unwrap();
+            row.required.clear();
+            row.save(ctx);
+            Ok(())
+        });
+        w.test
+            .procedure_context(World::owner_auth())
+            .poll_leaderboard_completions();
+        w.as_owner(|ctx| {
+            let pending = ctx.db.tab_leaderboard_pending();
+            let failed = ctx.db.tab_completion().id().find(id).unwrap();
+            assert!(failed.error.unwrap().contains("Monitoring inputs changed"));
+            migration_leaderboard_pending(ctx, COMPETITION)?;
+            assert_eq!(pending.count(), 0);
+            leaderboard_finish(ctx, id)?;
+            assert_eq!(ctx.leaderboard_cutoff(id), failed.cutoff);
+            assert!(pending.id().find(id).is_some());
+            ctx.monitoring_begin_finalization(monitor, ctx.timestamp)?;
+            ctx.monitoring_publish(monitor)?;
+            assert!(ctx.node_is_finished(board));
+            migration_leaderboard_pending(ctx, COMPETITION)?;
+            assert_eq!(pending.count(), 0);
+            Ok(())
+        });
+    }
+
+    #[test]
     fn published_cutoff_survives_late_discovery() {
         let w = World::new();
         let monitor = NodeHandle::MonitoringV1(crate::monitoring::tests::setup(&w, 100, 60));
@@ -387,6 +479,7 @@ pub(crate) mod tests {
             ctx.leaderboard_begin_finalization(board.id(), cutoff)?;
             assert!(!ctx.node_is_finished(board));
             leaderboard_accept_available(ctx, board.id())?;
+            assert_eq!(ctx.db.tab_leaderboard_pending().count(), 0);
             assert!(ctx.node_is_finished(board));
             add(52000, cutoff - std::time::Duration::from_secs(1));
             assert_eq!(ctx.node_resolve_output_data(board)?[0].time, 53145);
