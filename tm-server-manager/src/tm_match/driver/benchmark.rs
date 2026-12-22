@@ -3,6 +3,8 @@ use crate::{
     raw_server::occupation::TabRawServerOccupationWrite,
     tm_match::{MatchStatus, MatchV1, tab_match},
 };
+use tm_mode_driver::{DriverLimits, RecordingDriver};
+use tm_mode_driver_sim::events::{InputLog, Race};
 use tm_server_types::{
     config::BuiltInMode,
     event::{
@@ -108,6 +110,84 @@ fn bench_driver_prepare_replay(ctx: &ReducerContext) -> Result<(), String> {
         bench_driver_pass(ctx, index)?;
     }
     bench_driver_verify(ctx, 1000);
-    EMULATIONS.with(|cache| cache.borrow_mut().clear());
+    bench_driver_forget(ctx);
     Ok(())
+}
+
+/// Like a restart of the module, the next record replays the match from its log.
+#[reducer]
+fn bench_driver_forget(_ctx: &ReducerContext) {
+    EMULATIONS.with(|cache| cache.borrow_mut().clear());
+}
+
+thread_local! {
+    /// The records of the match `bench_driver_load` wrote.
+    static RECORDS: RefCell<Vec<DriverRecord>> = RefCell::default();
+}
+
+/// Records a map of `players` with `races` each like its bridge does. The runner streams
+/// the records one by one, from the first of a race on.
+#[reducer]
+fn bench_driver_load(
+    ctx: &ReducerContext,
+    mode: BuiltInMode,
+    players: u32,
+    races: u32,
+) -> Result<(), String> {
+    let accounts: Vec<String> = (1..=players)
+        .map(|i| Uuid::from_u128(u128::from(100_000 + i)).to_string())
+        .collect();
+    let accounts: Vec<&str> = accounts.iter().map(String::as_str).collect();
+    // Only the last race of a player reaches the finish.
+    let driven: Vec<(&str, Race)> = (1..=races)
+        .flat_map(|race| accounts.iter().zip(0..).map(move |(a, i)| (*a, race, i)))
+        .map(|(account, race, i)| {
+            let times = [10_000 + i, 20_000 + i, 30_000 + i];
+            if race == races {
+                (account, Race::finish(&times))
+            } else {
+                (account, Race::dnf(&times[..1]))
+            }
+        })
+        .collect();
+    let mut log = InputLog::new("{}");
+    log.players(&accounts).match_start().map_start("bench");
+    log.round(&driven).delivered().delivered();
+
+    let source = tm_mode_driver_builtin::builtin(mode);
+    let mut bridge = RecordingDriver::start(source.as_ref(), "{}", DriverLimits::default())
+        .map_err(|e| e.to_string())?;
+    let mut records = Vec::new();
+    for input in &log.inputs {
+        records.extend(bridge.apply(input).map_err(|e| e.to_string())?.0);
+    }
+    ctx.match_driver_prepare(1, DriverMode::BuiltIn(mode), "{}");
+    let setup = records
+        .iter()
+        .position(|r| matches!(r, DriverRecord::Player(_)))
+        .ok_or("Nobody races")?;
+    RECORDS.with(|all| all.replace(records));
+    (1..=setup as u32).try_for_each(|seq| bench_driver_stream(ctx, seq))
+}
+
+#[reducer]
+fn bench_driver_stream(ctx: &ReducerContext, seq: u32) -> Result<(), String> {
+    let record = RECORDS.with(|all| all.borrow().get(seq as usize - 1).cloned());
+    match_driver_record(ctx, 1, seq, record.ok_or("The match has no more records")?)
+}
+
+/// The whole match was streamed and the manager agrees with the digest of its bridge.
+#[reducer]
+fn bench_driver_verify_match(ctx: &ReducerContext, players: u32, races: u32) {
+    let driver = ctx.match_driver(1).unwrap();
+    assert_eq!(driver.state, MatchDriverState::Running);
+    assert_eq!(
+        driver.last_seq as usize,
+        RECORDS.with(|all| all.borrow().len())
+    );
+    assert_eq!(ctx.match_driver_standings(1).len(), players as usize);
+    assert_eq!(
+        ctx.db.tab_match_race_lap().count(),
+        u64::from(players * races)
+    );
 }

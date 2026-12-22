@@ -243,6 +243,26 @@ fn scenarios(b: &mut Bench) -> Result<()> {
     })?;
     b.call("bench_driver_verify", json!([1002]))?;
 
+    b.call("bench_driver_load", json!([{"RoundsV1": []}, 64, 1]))?;
+    // Every player is named, starts and passes two checkpoints and the finish.
+    b.stream("driver/round/64-players/races", 64 * 5)?;
+    b.stream("driver/round/64-players/end", 2)?;
+    b.stream("driver/round/64-players/warm", 1)?;
+    b.call("bench_driver_forget", json!([]))?;
+    b.stream("driver/round/64-players/recover", 1)?;
+    b.call("bench_driver_verify_match", json!([64, 1]))?;
+
+    b.call("bench_driver_load", json!([{"TimeAttackV1": []}, 1, 100]))?;
+    // The player is named, then every restart is a start and a checkpoint.
+    b.stream("driver/restarts/1-10", 1 + 10 * 2)?;
+    b.stream("driver/restarts/11-90", 80 * 2)?;
+    b.stream("driver/restarts/91-99", 9 * 2)?;
+    b.stream("driver/restarts/finish-and-end", 4 + 2)?;
+    b.stream("driver/restarts/warm", 1)?;
+    b.call("bench_driver_forget", json!([]))?;
+    b.stream("driver/restarts/recover", 1)?;
+    b.call("bench_driver_verify_match", json!([1, 100]))?;
+
     b.call("bench_ingest", json!([0, 0]))?;
     b.sample("records/unchanged", TICKS, "bench_ingest", |_| {
         json!([0, 0])
@@ -317,6 +337,12 @@ impl Bench {
             .context("Missing fuel")
     }
 
+    /// Streams the next records of the match the fixture loaded.
+    fn stream(&mut self, name: &str, count: u64) -> Result<()> {
+        let next = self.metrics()?.rows_of("tab_match_driver_record")? + 1;
+        self.sample(name, count, "bench_driver_stream", |i| json!([next + i]))
+    }
+
     fn sample(
         &mut self,
         name: &str,
@@ -359,12 +385,7 @@ impl Bench {
     }
 
     fn check_rows(&self, table: &str, expected: u64) -> Result<()> {
-        let m = self.metrics()?;
-        let actual = m
-            .tables
-            .get(table)
-            .with_context(|| format!("Missing table {table}"))?
-            .rows;
+        let actual = self.metrics()?.rows_of(table)?;
         ensure!(
             actual == expected,
             "{table}: expected {expected} rows, got {actual}"

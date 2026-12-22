@@ -25,6 +25,14 @@ pub struct Metrics {
 }
 
 impl Metrics {
+    pub fn rows_of(&self, table: &str) -> Result<u64> {
+        let table = self
+            .tables
+            .get(table)
+            .with_context(|| format!("Missing table {table}"))?;
+        Ok(table.rows)
+    }
+
     pub fn table_report(&self, scenario: &str, before: &Self) -> String {
         let mut csv = String::new();
         for (name, t) in &self.tables {

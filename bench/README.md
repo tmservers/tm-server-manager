@@ -62,6 +62,11 @@ calls. Setup and the initial subscription are outside the measured intervals.
   The other driver samples run the live endurance record handler with one
   player and ten passes per lap. After 100 laps the fixture clears the replay
   cache and compares the first pass with the following warm pass.
+- `driver/round` and `driver/restarts` stream a match written with the inputs of
+  `tm-mode-driver/sim`, one record per call: a round of 64 players, and a time
+  attack map one player restarts 99 times. Both compare a record with a warm
+  replay to the same record after the cache is gone. The digest of the simulated
+  bridge has to match the standings of the manager.
 - `pipeline` evaluates leaderboards over two finalized boards of the same 1,000
   players: sorting, merging, team totals, a Rhai loop, a board on top of a merged
   one, and a board whose two inputs share that merged one.
