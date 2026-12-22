@@ -302,6 +302,10 @@ pub(crate) fn leaderboard_evaluate(
     cx: &LbContext,
     leaderboard_id: u32,
 ) -> Result<Vec<LbEntry>, LbError> {
+    cx.leaderboard_output(leaderboard_id, || evaluate(cx, leaderboard_id))
+}
+
+fn evaluate(cx: &LbContext, leaderboard_id: u32) -> Result<Vec<LbEntry>, LbError> {
     if !(cx.public_only
         && cx
             .cutoff

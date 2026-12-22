@@ -11,7 +11,7 @@ use tm_server_types::config::{ModeSettingsV2, TmMode};
 use crate::{
     competition::{connection::ConnectionRead, node::NodeHandle},
     monitoring::MonitoringRead,
-    pipeline::steps::script,
+    pipeline::{LbEntry, error::LbError, steps::script},
     raw_server::config::RawServerContigRead,
     tm_match::{MatchRead, state::MatchStateRead},
 };
@@ -38,6 +38,9 @@ pub(crate) struct LbContext {
     /// The scripts compiled during the call by their source, a script evaluated for several nodes compiles once.
     /// Compiling only depends on the source, so nothing of the database is kept.
     scripts: Rc<RefCell<HashMap<Box<str>, Rc<AST>>>>,
+    /// What the leaderboards evaluated during the call output, one feeding several nodes evaluates once.
+    /// It depends on the cutoff and visibility, so those are set before the first evaluation.
+    leaderboards: Rc<RefCell<HashMap<u32, Vec<LbEntry>>>>,
 }
 
 impl LbContext {
@@ -51,6 +54,7 @@ impl LbContext {
             origin,
             script_engine: Rc::default(),
             scripts: Rc::default(),
+            leaderboards: Rc::default(),
         }
     }
 
@@ -106,6 +110,22 @@ impl LbContext {
         let ast = Rc::new(compile(self.script_engine(), source)?);
         self.scripts.borrow_mut().insert(source.into(), ast.clone());
         Ok(ast)
+    }
+
+    /// The output of the leaderboard from `evaluate`, once per call unless it fails.
+    pub(crate) fn leaderboard_output(
+        &self,
+        leaderboard_id: u32,
+        evaluate: impl FnOnce() -> Result<Vec<LbEntry>, LbError>,
+    ) -> Result<Vec<LbEntry>, LbError> {
+        if let Some(entries) = self.leaderboards.borrow().get(&leaderboard_id) {
+            return Ok(entries.clone());
+        }
+        let entries = evaluate()?;
+        self.leaderboards
+            .borrow_mut()
+            .insert(leaderboard_id, entries.clone());
+        Ok(entries)
     }
 
     /// The node the steps are evaluated for, entries created by a step belong to it.

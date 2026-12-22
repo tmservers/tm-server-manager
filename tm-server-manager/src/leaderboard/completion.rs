@@ -502,6 +502,41 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_board_shared_by_two_inputs_follows_the_cutoff_of_each_evaluation() {
+        let w = World::new();
+        let monitor = NodeHandle::MonitoringV1(crate::monitoring::tests::setup(&w, 100, 60));
+        let [shared, other, last] =
+            ["Shared", "Other", "Last"].map(|name| w.finished_leaderboard(name));
+        w.feed(shared, monitor, vec![]);
+        w.feed(other, shared, vec![]);
+        w.feed(last, shared, vec![]);
+        w.feed(last, other, vec![]);
+        w.as_owner(|ctx| {
+            let times = |entries: Vec<LbEntry>| entries.iter().map(|e| e.time).collect::<Vec<_>>();
+            let first = ctx.node_resolve_output_data(monitor)?[0];
+            let cutoff = first.timestamp.unwrap();
+            let later = cutoff + std::time::Duration::from_secs(1);
+            let old = [first.time; 2];
+            assert_eq!(times(ctx.node_resolve_output_data(last)?), old);
+
+            ctx.map_record_insert(MapRecordV1 {
+                map_id: first.map_id,
+                user_id: first.user_id,
+                time: 51000,
+                timestamp: later,
+            });
+
+            for (cutoff, expected) in [(cutoff, old), (later, [51000; 2]), (cutoff, old)] {
+                let (entries, scans) = ctx.leaderboard_evaluate_cutoff(last.id(), cutoff, &[])?;
+                assert_eq!(times(entries), expected);
+                assert_eq!(scans.len(), 1);
+            }
+            assert_eq!(times(ctx.node_resolve_output_data(last)?), [51000; 2]);
+            Ok(())
+        });
+    }
+
+    #[test]
     fn schedule_finishes_manual_leaderboard() {
         let w = World::new();
         let board = manual_board(&w);

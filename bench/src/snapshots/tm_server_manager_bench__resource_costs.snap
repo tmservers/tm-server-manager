@@ -21,7 +21,7 @@ pipeline/merge,3,27,27,198414,0,0,0,0
 pipeline/merge-teams,3,12,15,99204,0,0,0,0
 pipeline/script,3,12,15,99702,0,0,0,0
 pipeline/nested,3,36,39,198591,0,0,0,0
-pipeline/shared-upstream,3,84,87,397371,0,0,0,0
+pipeline/shared-upstream,3,57,60,198957,0,0,0,0
 driver/checkpoint,9,54,54,1449,882,0,0,9
 driver/lap-end,1,6,6,181,120,0,0,1
 driver/next-lap,10,59,60,1600,1002,0,0,11
