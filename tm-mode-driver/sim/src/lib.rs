@@ -796,5 +796,6 @@ pub(crate) const LIVE_ROUND_INTERVAL: u32 = 1_000;
 fn limits() -> DriverLimits {
     DriverLimits {
         live_round_interval: Duration::from_millis(u64::from(LIVE_ROUND_INTERVAL)),
+        ..DriverLimits::default()
     }
 }

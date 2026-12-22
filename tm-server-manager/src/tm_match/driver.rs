@@ -264,17 +264,14 @@ fn replay(
     ctx: &impl CtxDbRead,
     driver: &MatchDriver,
 ) -> Result<Emulation, tm_mode_driver::DriverError> {
-    let mut emulation = Emulation::start(driver.mode, &driver.settings)?;
     let before = driver.last_seq.saturating_sub(1);
-    for stored in ctx
+    let records = ctx
         .db_read_only()
         .tab_match_driver_record()
         .match_seq()
         .filter((driver.match_id, 1..=before))
-    {
-        emulation.apply(&stored.record)?;
-    }
-    Ok(emulation)
+        .map(|stored| stored.record);
+    Emulation::replay(driver.mode, &driver.settings, records)
 }
 
 fn apply_effect(

@@ -86,8 +86,12 @@ fn source(mode: DriverMode) -> Box<dyn tm_mode_driver_sdk::ModeSource + Send + S
 impl Emulation {
     pub(crate) fn start(mode: DriverMode, settings: &str) -> Result<Emulation, DriverError> {
         let source = source(mode);
+        let limits = DriverLimits {
+            publishes: false,
+            ..DriverLimits::default()
+        };
         Ok(Emulation {
-            driver: RecordedDriver::start(source.as_ref(), settings, DriverLimits::default())?,
+            driver: RecordedDriver::start(source.as_ref(), settings, limits)?,
             round: 0,
             in_round: false,
             in_warm_up: false,
@@ -98,6 +102,23 @@ impl Emulation {
         })
     }
 
+    /// The match after these records. What they changed is already stored, so it is left out.
+    pub(crate) fn replay(
+        mode: DriverMode,
+        settings: &str,
+        records: impl Iterator<Item = DriverRecord>,
+    ) -> Result<Emulation, DriverError> {
+        let mut emulation = Emulation::start(mode, settings)?;
+        for record in records {
+            emulation.races(&record);
+            emulation.driver.apply(&record)?;
+        }
+        let standings = emulation.driver.driver().standings();
+        emulation.stored = standings.entries;
+        emulation.stored_teams = standings.teams;
+        Ok(emulation)
+    }
+
     /// The account of a player number of the records.
     pub(crate) fn account(&self, player: u32) -> Option<&str> {
         self.driver.account(player)
@@ -106,7 +127,13 @@ impl Emulation {
     /// Applies a record and returns what changed.
     pub(crate) fn apply(&mut self, record: &DriverRecord) -> Result<Vec<Effect>, DriverError> {
         let mut effects = Vec::new();
-        self.races(record, &mut effects);
+        if let Some(player) = self.races(record) {
+            effects.push(Effect::Lap {
+                player,
+                round: self.round,
+                lap: self.racers[&player].lap.clone(),
+            });
+        }
 
         let reply = self.driver.apply(record)?;
         if let Some(result) = reply.round_result {
@@ -137,8 +164,8 @@ impl Emulation {
         Ok(effects)
     }
 
-    /// Keeps the laps of the races of the round that runs.
-    fn races(&mut self, record: &DriverRecord, effects: &mut Vec<Effect>) {
+    /// Keeps the laps of the races of the round that runs. Returns the player whose lap changed.
+    fn races(&mut self, record: &DriverRecord) -> Option<u32> {
         match record {
             DriverRecord::Event(Event::StartRoundStart(_)) => {
                 self.racers.clear();
@@ -146,7 +173,7 @@ impl Emulation {
                 if !self.in_warm_up {
                     self.round = self.round.saturating_add(1);
                 }
-                return;
+                return None;
             }
             DriverRecord::Event(Event::StartMapStart(start)) => {
                 self.map = Some(start.map.uid.clone());
@@ -160,31 +187,31 @@ impl Emulation {
             _ => {}
         }
         if !self.in_round || self.in_warm_up || self.round == 0 {
-            return;
+            return None;
         }
 
-        let (player, changed) = match record {
+        match record {
             DriverRecord::Start(start) => {
                 let racer = self.racers.entry(start.player).or_default();
                 new_race(racer, Vec::new());
-                (start.player, true)
+                Some(start.player)
             }
             DriverRecord::Checkpoint(checkpoint) => {
                 let racer = self.racers.entry(checkpoint.player).or_default();
                 pass(racer, checkpoint.race_time);
-                (checkpoint.player, true)
+                Some(checkpoint.player)
             }
             DriverRecord::LapEnd(lap_end) => {
                 let racer = self.racers.entry(lap_end.player).or_default();
                 pass(racer, lap_end.race_time);
                 racer.lap_ended = true;
-                (lap_end.player, true)
+                Some(lap_end.player)
             }
             DriverRecord::Finish(finish) => {
                 let racer = self.racers.entry(finish.player).or_default();
                 pass(racer, finish.race_time);
                 racer.lap.finished = true;
-                (finish.player, true)
+                Some(finish.player)
             }
             DriverRecord::Resync(resync) => {
                 let racer = self.racers.entry(resync.player).or_default();
@@ -201,30 +228,19 @@ impl Emulation {
                     // A race whose start the server did not send.
                     new_race(racer, resync.checkpoints.clone());
                 }
-                (resync.player, true)
+                Some(resync.player)
             }
             DriverRecord::Respawn(player) => {
-                let Some(racer) = self.racers.get_mut(player) else {
-                    return;
-                };
+                let racer = self.racers.get_mut(player)?;
                 racer.lap.respawns = racer.lap.respawns.saturating_add(1);
-                (*player, true)
+                Some(*player)
             }
             DriverRecord::GiveUp(player) => {
-                let Some(racer) = self.racers.get_mut(player) else {
-                    return;
-                };
+                let racer = self.racers.get_mut(player)?;
                 racer.lap.gave_up = true;
-                (*player, true)
+                Some(*player)
             }
-            _ => return,
-        };
-        if changed {
-            effects.push(Effect::Lap {
-                player,
-                round: self.round,
-                lap: self.racers[&player].lap.clone(),
-            });
+            _ => None,
         }
     }
 }

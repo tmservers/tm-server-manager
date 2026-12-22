@@ -66,12 +66,17 @@ pub struct DriverLimits {
     /// callbacks. What changes in between shows with the first start or checkpoint
     /// after it, and the round end always shows the final round.
     pub live_round_interval: Duration,
+    /// Whether somebody watches: the host places live rounds and publishes for the
+    /// manialinks. Neither changes the standings or the rounds that counted, so a
+    /// replay which only needs those leaves them out.
+    pub publishes: bool,
 }
 
 impl Default for DriverLimits {
     fn default() -> Self {
         Self {
             live_round_interval: Duration::from_secs(1),
+            publishes: true,
         }
     }
 }
@@ -93,6 +98,8 @@ pub struct Driver {
     host: HostState,
     /// See [`DriverLimits::live_round_interval`], in milliseconds.
     live_round_interval: u32,
+    /// See [`DriverLimits::publishes`].
+    publishes: bool,
     /// Name of the mode, shown above the standings.
     name: String,
     /// The json settings the mode plays with.
@@ -252,6 +259,7 @@ impl Driver {
             },
             live_round_interval: u32::try_from(limits.live_round_interval.as_millis())
                 .unwrap_or(u32::MAX),
+            publishes: limits.publishes,
             name: mode.name(),
             settings: settings.into(),
             pending_settings: None,
@@ -772,7 +780,7 @@ impl Driver {
     /// at most once per interval of server time, and publishes it. Changes in between
     /// show with the next change after the interval.
     fn live(&mut self, time: u32) -> Result<Vec<DriverCommand>, DriverError> {
-        if self.live_round.is_none() {
+        if !self.publishes || self.live_round.is_none() {
             return Ok(Vec::new());
         }
         if self
@@ -969,6 +977,9 @@ impl Driver {
     /// Publishes what changed for the manialinks. The players come first, so the
     /// standings and the round only refer to players the manialinks know.
     fn publish(&mut self) -> Vec<DriverCommand> {
+        if !self.publishes {
+            return Vec::new();
+        }
         let standings = self.standings();
         let round = self.round();
         for entry in standings.entries.iter().chain(&round.entries) {
