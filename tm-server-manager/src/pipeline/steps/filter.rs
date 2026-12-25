@@ -3,7 +3,7 @@ use spacetimedb::SpacetimeType;
 use crate::{
     competition::node::NodeHandle,
     pipeline::{
-        LbEntry, LbKey, LbParams, LbScopeKey, LbSettingsV3, LbStep,
+        LbEntry, LbKey, LbParams, LbScopeKey, LbStep,
         combinators::LbRows,
         context::LbContext,
         error::LbError,
@@ -28,57 +28,23 @@ enum LbFilterKind {
     Matches,
 }
 
-impl LbFilterSettings {
-    /// Filtering matches was filtering the standings of the matches.
-    pub(crate) fn upgrade(self) -> Vec<LbSettingsV3> {
-        let filter = LbSettingsV3::Filter(LbFilterSettingsV2 {
-            scope: Vec::new(),
-            param: self.param,
-            filter: self.filter,
-            // What these leaderboards show must not change.
-            fallback: match self.fallback {
-                LbFilterFallback::Worst | LbFilterFallback::WorstV1 => LbFilterFallback::WorstV1,
-            },
-        });
-        match self.kind {
-            LbFilterKind::Rounds => vec![filter],
-            LbFilterKind::Matches => vec![LbSettingsV3::Match, filter],
-        }
-    }
-
-    /// The old setting keeping the best scores of every user, of their rounds or their match standings.
-    #[cfg(test)]
-    pub(crate) fn best_scores_for_test(matches: bool, best: u16) -> Self {
-        LbFilterSettings {
-            kind: if matches {
-                LbFilterKind::Matches
-            } else {
-                LbFilterKind::Rounds
-            },
-            param: LbParams::Score,
-            filter: LbFilterIdent::Best(best),
-            fallback: LbFilterFallback::Worst,
-        }
-    }
-}
-
 /// Keeps the best entries of every user.
 #[derive(Debug, SpacetimeType, Clone)]
 pub(crate) struct LbFilterSettingsV2 {
     /// The entries of every group are filtered on their own, e.g. the best rounds on every map.
-    scope: Vec<LbKey>,
-    param: LbParams,
-    filter: LbFilterIdent,
-    fallback: LbFilterFallback,
+    pub(crate) scope: Vec<LbKey>,
+    pub(crate) param: LbParams,
+    pub(crate) filter: LbFilterIdent,
+    pub(crate) fallback: LbFilterFallback,
 }
 
 #[derive(Debug, SpacetimeType, Clone, Copy)]
-enum LbFilterIdent {
+pub(crate) enum LbFilterIdent {
     Best(u16),
 }
 
 #[derive(Debug, SpacetimeType, Clone, Copy)]
-enum LbFilterFallback {
+pub(crate) enum LbFilterFallback {
     /// Missing entries count as the worst ones, never better than an entry of the group:
     /// no points or the fewest anyone got, the last place or a worse one than anyone got and no time.
     Worst,
@@ -288,27 +254,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn filtering_matches_is_upgraded_to_filtering_their_standings() {
-        let upgrade = |kind| {
-            LbFilterSettings {
-                kind,
-                param: LbParams::Score,
-                filter: LbFilterIdent::Best(1),
-                fallback: LbFilterFallback::Worst,
-            }
-            .upgrade()
-        };
-
-        assert!(matches!(
-            upgrade(LbFilterKind::Matches).as_slice(),
-            [LbSettingsV3::Match, LbSettingsV3::Filter(_)]
-        ));
-        assert!(matches!(
-            upgrade(LbFilterKind::Rounds).as_slice(),
-            [LbSettingsV3::Filter(_)]
-        ));
-    }
     /// Keeps the best two entries of every participant, padding the missing ones with the fallback.
     fn best_two(
         scope: Vec<LbKey>,
@@ -366,33 +311,6 @@ mod tests {
 
         let rows: Vec<(u32, u16)> = filtered.iter().map(|e| (e.user_id, e.round)).collect();
         assert_eq!(rows, vec![(1, 3), (1, 3), (2, 3), (2, 3)]);
-    }
-
-    #[test]
-    fn an_upgraded_filter_pads_like_it_did_before() {
-        let upgraded = LbFilterSettings {
-            kind: LbFilterKind::Rounds,
-            param: LbParams::Score,
-            filter: LbFilterIdent::Best(2),
-            fallback: LbFilterFallback::Worst,
-        }
-        .upgrade();
-        let [LbSettingsV3::Filter(filter)] = upgraded.as_slice() else {
-            panic!("filtering rounds is upgraded to a filter alone: {upgraded:?}");
-        };
-
-        let filtered = filter.evaluate(vec![
-            placed(1, 1, 5).set_score(-5),
-            placed(2, 1, 1).set_score(-1),
-            placed(2, 2, 3).set_score(-2),
-        ]);
-
-        // Leaderboards which already filtered keep padding with no points and the number of participants as the place.
-        let rows: Vec<(u32, i32, u32)> = filtered
-            .iter()
-            .map(|e| (e.user_id, e.score, e.position))
-            .collect();
-        assert_eq!(rows, vec![(1, -5, 5), (1, 0, 2), (2, -1, 1), (2, -2, 3)]);
     }
 }
 

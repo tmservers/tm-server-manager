@@ -7,27 +7,15 @@ use crate::{
 
 #[derive(Debug, SpacetimeType, Clone, Copy)]
 pub(crate) struct LbRemapSettings {
-    origin: LbParams,
-    target: LbParams,
-    manipulation: LbManipulationKind,
-    manipulation_value: i32,
-}
-
-impl LbRemapSettings {
-    #[cfg(test)]
-    pub(crate) fn add_to_score_for_test(value: i32) -> Self {
-        LbRemapSettings {
-            origin: LbParams::Score,
-            target: LbParams::Score,
-            manipulation: LbManipulationKind::Add,
-            manipulation_value: value,
-        }
-    }
+    pub(crate) origin: LbParams,
+    pub(crate) target: LbParams,
+    pub(crate) manipulation: LbManipulationKind,
+    pub(crate) manipulation_value: i32,
 }
 
 /// Lhs and Rhs are thought from the origin
 #[derive(Debug, SpacetimeType, Clone, Copy)]
-enum LbManipulationKind {
+pub(crate) enum LbManipulationKind {
     Add,
     Multiply,
     SubtractLhs,

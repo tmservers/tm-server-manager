@@ -119,20 +119,12 @@ impl<Db: CtxDbWrite> MapRecordWrite for Db {
     }
 }
 
-/// For databases running the earlier history-only draft. Backfill one map per transaction.
-#[spacetimedb::reducer]
-fn migration_current_map_records(ctx: &spacetimedb::ReducerContext, map_id: u32) {
-    for record in ctx.db.tab_map_record().map_id().filter(map_id) {
-        ctx.map_record_promote(record);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn backfill_is_idempotent_and_preserves_earliest_tie() {
+    fn a_tie_keeps_the_earliest_record() {
         let world = crate::test_world::World::new();
         world.as_owner(|ctx| {
             let row = |t| MapRecordV1 {
@@ -141,10 +133,8 @@ mod tests {
                 time: 300,
                 timestamp: Timestamp::from_micros_since_unix_epoch(t),
             };
-            ctx.db.tab_map_record().insert(row(1));
             ctx.map_record_insert(row(2));
-            migration_current_map_records(ctx, 1);
-            migration_current_map_records(ctx, 1);
+            ctx.map_record_insert(row(1));
             ctx.map_record_insert(row(3));
             assert_eq!(ctx.map_standings(1, None), [row(1)]);
             assert_eq!(ctx.map_records_for_player(1, 2).count(), 3);

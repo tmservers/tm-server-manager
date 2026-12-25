@@ -1,6 +1,6 @@
 use spacetimedb::{
-    CtxDbRead, ProcedureContext, ReducerContext, SpacetimeType, Table, ViewContext, procedure,
-    reducer, table, view,
+    CtxDbRead, Local, ProcedureContext, ReducerContext, SpacetimeType, Table, ViewContext,
+    procedure, reducer, table, view,
 };
 
 use crate::leaderboard::completion::LeaderboardCompletionRead;
@@ -18,16 +18,11 @@ use crate::{
         error::LbError,
         evaluate_steps,
         shape::{LbShape, check_steps},
-        steps::{
-            filter::LbFilterSettings, merge::LbMergeSettings, remap::LbRemapSettings,
-            script::script_permission,
-        },
+        steps::{filter::LbFilterSettings, merge::LbMergeSettings, script::script_permission},
     },
 };
 
 pub(crate) mod completion;
-#[cfg(test)]
-mod migration_tests;
 #[cfg(test)]
 pub(crate) mod test_util;
 
@@ -48,37 +43,20 @@ struct LeaderboardV1 {
     status: LeaderboardStatus,
 }
 
-/// Superseded by [`LeaderboardV3`], only kept until `migration_leaderboard_to_v3` moved the rows.
-#[table(accessor= tab_leaderboard_v2,vis_private)]
-pub struct LeaderboardV2 {
-    name: String,
-    settings: Vec<LbSettingsV2>,
-
-    #[primary_key]
-    pub id: u32,
-
-    #[index(hash)]
-    parent_id: u32,
-
-    template: bool,
-
-    status: LeaderboardStatus,
-}
-
 #[table(accessor= tab_leaderboard_v3,vis_private)]
 pub struct LeaderboardV3 {
-    name: String,
-    settings: Vec<LbSettingsV3>,
+    pub(crate) name: String,
+    pub(crate) settings: Vec<LbSettingsV3>,
 
     #[primary_key]
     pub id: u32,
 
     #[index(hash)]
-    parent_id: u32,
+    pub(crate) parent_id: u32,
 
-    template: bool,
+    pub(crate) template: bool,
 
-    status: LeaderboardStatus,
+    pub(crate) status: LeaderboardStatus,
 }
 
 impl LeaderboardV3 {
@@ -99,40 +77,8 @@ impl LeaderboardV3 {
     }
 }
 
-impl From<LeaderboardV2> for LeaderboardV3 {
-    fn from(leaderboard: LeaderboardV2) -> Self {
-        LeaderboardV3 {
-            name: leaderboard.name,
-            settings: leaderboard
-                .settings
-                .into_iter()
-                .flat_map(LbSettingsV2::upgrade)
-                .collect(),
-            id: leaderboard.id,
-            parent_id: leaderboard.parent_id,
-            template: leaderboard.template,
-            status: leaderboard.status,
-        }
-    }
-}
-
-/// Moves the leaderboards over to the v3 table, it is safe to call this multiple times.
-#[reducer]
-fn migration_leaderboard_to_v3(ctx: &ReducerContext) -> Result<(), String> {
-    let rows: Vec<LeaderboardV2> = ctx.db.tab_leaderboard_v2().iter().collect();
-    for row in rows {
-        let id = row.id;
-        if ctx.db.tab_leaderboard_v3().id().find(id).is_none() {
-            ctx.db.tab_leaderboard_v3().try_insert(row.into())?;
-        }
-        ctx.db.tab_leaderboard_v2().id().delete(id);
-    }
-
-    Ok(())
-}
-
 #[derive(Debug, SpacetimeType, Clone, Copy, PartialEq, Eq)]
-enum LeaderboardStatus {
+pub(crate) enum LeaderboardStatus {
     Configuring,
     Configured,
     //Ongoing,
@@ -143,26 +89,6 @@ enum LeaderboardStatus {
 enum LbSettings {
     Merge(LbMergeSettings),
     Filter(LbFilterSettings),
-}
-
-/// Superseded by [`LbSettingsV3`].
-#[derive(Debug, SpacetimeType, Clone, Copy)]
-enum LbSettingsV2 {
-    Merge(LbMergeSettings),
-    Filter(LbFilterSettings),
-    Remap(LbRemapSettings),
-    Finalize,
-}
-
-impl LbSettingsV2 {
-    fn upgrade(self) -> Vec<LbSettingsV3> {
-        match self {
-            LbSettingsV2::Merge(settings) => vec![LbSettingsV3::Merge(settings.into())],
-            LbSettingsV2::Filter(settings) => settings.upgrade(),
-            LbSettingsV2::Remap(settings) => vec![LbSettingsV3::Remap(settings)],
-            LbSettingsV2::Finalize => vec![LbSettingsV3::Match],
-        }
-    }
 }
 
 #[reducer]
@@ -377,6 +303,15 @@ impl<Db: spacetimedb::CtxDbRead> LeadearboardRead for Db {
             .filter(competition_id)
     }
 }
+/// Inserts a leaderboard which already has its id and node, a migration has no context to write with.
+pub(crate) fn leaderboard_insert_migrated(
+    db: &Local,
+    leaderboard: LeaderboardV3,
+) -> Result<(), String> {
+    db.tab_leaderboard_v3().try_insert(leaderboard)?;
+    Ok(())
+}
+
 pub(crate) trait LeaderboardWrite: LeadearboardRead {
     fn leaderboard_create(
         &self,

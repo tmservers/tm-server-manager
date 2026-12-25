@@ -3,17 +3,22 @@
 //! The expected rows were taken by evaluating the same fixture with the old settings on main (ddb0690).
 //! The fixture has no ties, because main ranked ties in the order of a `HashMap`.
 
-use spacetimedb::{CtxDbRead, ReducerContext, Table, test_utils::TestAuth};
+use spacetimedb::{ReducerContext, test_utils::TestAuth};
 use tm_server_types::config::TmMode;
 
-use super::*;
+use super::{
+    dropped::{
+        ConnectionData, ConnectionDataOption, ConnectionDataOptionFirstOffsetN, LbFilterFallback,
+        LbFilterIdent, LbFilterKind, LbFilterSettings, LbManipulationKind, LbMergeAction,
+        LbMergeKind, LbMergeSettings, LbParams, LbRemapSettings, LbSettingsV2, LeaderboardStatus,
+        LeaderboardV2,
+    },
+    *,
+};
 use crate::{
     competition::{
-        connection::{
-            ConnectionKind, ConnectionWrite, TabConnection, legacy_connection_data_count,
-            legacy_connection_data_insert, migrate_connection_data_for_test,
-        },
-        node::NodeRead,
+        connection::{ConnectionKind, ConnectionWrite, TabConnection},
+        node::{NodeHandle, NodeRead},
     },
     pipeline::test_util::test_context,
     tm_match::leaderboard::{MatchLeaderboardWrite, MatchRoundPlayer},
@@ -49,30 +54,23 @@ const ROUNDS: &[(u32, u32, u16, i32, i32, u16)] = &[
     (3, 3, 2, 0, 31200, 2),
 ];
 
-const ALL: u8 = 0;
-const FIRST_N: u8 = 1;
-const CUSTOM: u8 = 2;
-const FIRST_OFFSET_N: u8 = 3;
-
-/// The highest id of the old leaderboards, the ids after it are free.
-const LAST_ID: u32 = 24;
-
-/// Inserts an old leaderboard which gets the matches through old connection data.
+/// Migrates an old leaderboard which gets the matches through old connection data.
 fn legacy_leaderboard(
     ctx: &ReducerContext,
     id: u32,
     settings: Vec<LbSettingsV2>,
-    inputs: &[(u32, u8, &[u8])],
+    inputs: Vec<(u32, ConnectionDataOption)>,
 ) {
-    ctx.db.tab_leaderboard_v2().insert(LeaderboardV2 {
+    let leaderboard = LeaderboardV2 {
         name: String::new(),
         settings,
         id,
         parent_id: 1,
         template: false,
         status: LeaderboardStatus::Configured,
-    });
-    for &(match_id, option, values) in inputs {
+    };
+    leaderboard_insert_migrated(&ctx.db, leaderboard.into()).unwrap();
+    for (match_id, options) in inputs {
         let connection = ctx
             .connection_insert(TabConnection::for_test(
                 NodeHandle::MatchV1(match_id),
@@ -80,16 +78,38 @@ fn legacy_leaderboard(
                 ConnectionKind::Data,
             ))
             .unwrap();
-        legacy_connection_data_insert(ctx, connection.id, option, values.to_vec());
+        let data = ConnectionData {
+            competition_id: 1,
+            connection_id: connection.id,
+            options,
+        };
+        connection_data_insert_migrated(&ctx.db, data.try_into().unwrap()).unwrap();
+    }
+}
+
+fn merge(action: LbMergeAction) -> LbSettingsV2 {
+    LbSettingsV2::Merge(LbMergeSettings {
+        kind: LbMergeKind::Rounds,
+        action,
+        param: LbParams::Score,
+    })
+}
+
+fn best(kind: LbFilterKind, n: u16) -> LbFilterSettings {
+    LbFilterSettings {
+        kind,
+        param: LbParams::Score,
+        filter: LbFilterIdent::Best(n),
+        fallback: LbFilterFallback::Worst,
     }
 }
 
 fn sum() -> LbSettingsV2 {
-    LbSettingsV2::Merge(LbMergeSettings::scores_for_test(false))
+    merge(LbMergeAction::Summate)
 }
 
-/// The database before the migration, with leaderboards created the way the old code created them.
-fn before_the_migration() -> spacetimedb::test_utils::TestContext {
+/// The database after the migration of leaderboards created the way the old code created them.
+fn migrated() -> spacetimedb::test_utils::TestContext {
     let test = test_context(&[
         (1, TmMode::Rounds),
         (2, TmMode::Rounds),
@@ -101,54 +121,61 @@ fn before_the_migration() -> spacetimedb::test_utils::TestContext {
                 match_id, user_id, round, points, time, position,
             ))?;
         }
-        let all = |matches: &'static [u32]| -> Vec<(u32, u8, &'static [u8])> {
-            matches.iter().map(|&m| (m, ALL, &[][..])).collect()
+        let all = |matches: &[u32]| {
+            matches
+                .iter()
+                .map(|&m| (m, ConnectionDataOption::All))
+                .collect()
         };
-        let best_rounds = LbFilterSettings::best_scores_for_test(false, 2);
-        let best_match = LbFilterSettings::best_scores_for_test(true, 1);
-        let average = LbSettingsV2::Merge(LbMergeSettings::scores_for_test(true));
-        let plus_5 = LbSettingsV2::Remap(LbRemapSettings::add_to_score_for_test(5));
+        let first = |match_id, n| (match_id, ConnectionDataOption::FirstN(n));
+        let custom = (1, ConnectionDataOption::Custom(vec![3, 1]));
+        let after_the_first = (
+            1,
+            ConnectionDataOption::FirstOffsetN(ConnectionDataOptionFirstOffsetN {
+                offset: 1,
+                take: 2,
+            }),
+        );
+        let best_rounds = best(LbFilterKind::Rounds, 2);
+        let best_match = best(LbFilterKind::Matches, 1);
+        let average = merge(LbMergeAction::Average);
+        let plus_5 = LbSettingsV2::Remap(LbRemapSettings {
+            origin: LbParams::Score,
+            target: LbParams::Score,
+            manipulation: LbManipulationKind::Add,
+            manipulation_value: 5,
+        });
 
-        legacy_leaderboard(ctx, 11, vec![LbSettingsV2::Finalize], &all(&[1]));
-        legacy_leaderboard(ctx, 12, vec![LbSettingsV2::Finalize], &all(&[3]));
-        legacy_leaderboard(ctx, 13, vec![sum()], &all(&[1, 2]));
-        legacy_leaderboard(ctx, 14, vec![average], &all(&[1, 2]));
+        legacy_leaderboard(ctx, 11, vec![LbSettingsV2::Finalize], all(&[1]));
+        legacy_leaderboard(ctx, 12, vec![LbSettingsV2::Finalize], all(&[3]));
+        legacy_leaderboard(ctx, 13, vec![sum()], all(&[1, 2]));
+        legacy_leaderboard(ctx, 14, vec![average], all(&[1, 2]));
         legacy_leaderboard(
             ctx,
             15,
             vec![LbSettingsV2::Filter(best_rounds), sum()],
-            &all(&[1, 2]),
+            all(&[1, 2]),
         );
         legacy_leaderboard(
             ctx,
             16,
             vec![LbSettingsV2::Filter(best_match), sum()],
-            &all(&[1, 2]),
+            all(&[1, 2]),
         );
-        legacy_leaderboard(ctx, 17, vec![plus_5, sum()], &all(&[1]));
-        legacy_leaderboard(ctx, 21, vec![], &[(1, FIRST_N, &[2])]);
-        legacy_leaderboard(ctx, 22, vec![], &[(1, CUSTOM, &[3, 1])]);
-        legacy_leaderboard(ctx, 23, vec![], &[(1, FIRST_OFFSET_N, &[1, 2])]);
+        legacy_leaderboard(ctx, 17, vec![plus_5, sum()], all(&[1]));
+        legacy_leaderboard(ctx, 21, vec![], vec![first(1, 2)]);
+        legacy_leaderboard(ctx, 22, vec![], vec![custom]);
+        legacy_leaderboard(ctx, 23, vec![], vec![after_the_first]);
         legacy_leaderboard(
             ctx,
-            LAST_ID,
+            24,
             vec![LbSettingsV2::Finalize],
-            &[(1, FIRST_N, &[3]), (2, FIRST_N, &[3])],
+            vec![first(1, 3), first(2, 3)],
         );
-        // The old code took the ids of the leaderboards from the shared counter.
-        ctx.auto_inc_migration::<tab_leaderboard_v2__TableHandle>(LAST_ID);
         Ok::<_, String>(())
     })
     .unwrap();
     test
-}
-
-fn migrate(test: &spacetimedb::test_utils::TestContext) {
-    test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        migrate_connection_data_for_test(ctx)?;
-        migration_leaderboard_to_v3(ctx)
-    })
-    .unwrap();
 }
 
 /// (user, place, score, time) in the order the leaderboard outputs them.
@@ -163,8 +190,7 @@ fn output(test: &spacetimedb::test_utils::TestContext, id: u32) -> Vec<(u32, u32
 
 #[test]
 fn migrated_leaderboards_output_what_they_did_before() {
-    let test = before_the_migration();
-    migrate(&test);
+    let test = migrated();
 
     // The standings of a match.
     assert_eq!(
@@ -214,8 +240,7 @@ fn migrated_leaderboards_output_what_they_did_before() {
 
 #[test]
 fn the_best_match_of_every_user_is_what_it_was_before() {
-    let test = before_the_migration();
-    migrate(&test);
+    let test = migrated();
 
     // Users 3 and 4 tie, main put them in any order, so only the scores are compared.
     let mut scores: Vec<(u32, i32)> = output(&test, 16)
@@ -228,8 +253,7 @@ fn the_best_match_of_every_user_is_what_it_was_before() {
 
 #[test]
 fn migrated_connections_select_the_places_they_did_before() {
-    let test = before_the_migration();
-    migrate(&test);
+    let test = migrated();
 
     assert_eq!(output(&test, 21), vec![(3, 1, 200, 0), (2, 2, 190, 0)]);
     // Custom places come in the order they were picked.
@@ -239,8 +263,7 @@ fn migrated_connections_select_the_places_they_did_before() {
 
 #[test]
 fn finalizing_now_ranks_every_match_with_its_own_mode() {
-    let test = before_the_migration();
-    migrate(&test);
+    let test = migrated();
 
     // Main ranked every round of a time attack on its own:
     // [(1, 1, 0, 30500), (2, 1, 0, 30800), (1, 2, 0, 31000), (3, 2, 0, 31200), (3, 0, 0, 0)]
@@ -251,7 +274,7 @@ fn finalizing_now_ranks_every_match_with_its_own_mode() {
     // Main summed the standings of both matches as if they were rounds of the first one:
     // [(2, 1, 310, 0), (1, 2, 270, 0), (3, 3, 200, 0), (4, 4, 200, 0)]
     assert_eq!(
-        output(&test, LAST_ID),
+        output(&test, 24),
         vec![
             (3, 1, 200, 0),
             (2, 2, 190, 0),
@@ -264,22 +287,26 @@ fn finalizing_now_ranks_every_match_with_its_own_mode() {
 }
 
 #[test]
-fn migrating_again_changes_nothing_and_new_leaderboards_get_new_ids() {
-    let test = before_the_migration();
-    migrate(&test);
-    let before = output(&test, 15);
+fn an_upgraded_filter_keeps_padding_like_it_did() {
+    // Padding got fixed since, so the old fallback must not become the new one of the same name.
+    assert!(matches!(
+        upgrade_filter(best(LbFilterKind::Rounds, 2)).as_slice(),
+        [LbSettingsV3::Filter(LbFilterSettingsV2 {
+            fallback: crate::pipeline::steps::filter::LbFilterFallback::WorstV1,
+            ..
+        })]
+    ));
+}
 
-    migrate(&test);
+#[test]
+fn selecting_the_last_places_stops_the_migration() {
+    let data = ConnectionData {
+        competition_id: 1,
+        connection_id: 7,
+        options: ConnectionDataOption::LastN(3),
+    };
 
-    assert_eq!(output(&test, 15), before);
-    let cx = test.anonymous_view_context();
-    assert_eq!(cx.db_read_only().tab_leaderboard_v2().count(), 0);
-    assert_eq!(legacy_connection_data_count(&cx), 0);
-    assert_eq!(cx.db_read_only().tab_leaderboard_v3().count(), 11);
-    let created = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| {
-            ctx.leaderboard_create(String::new(), 1, Vec2::ZERO, None, false)
-        })
-        .unwrap();
-    assert_eq!(created.id, LAST_ID + 1);
+    let error = ConnectionDataV2::try_from(data).unwrap_err();
+
+    assert!(error.contains("Connection 7"), "{error}");
 }

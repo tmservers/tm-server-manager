@@ -26,11 +26,6 @@ pub(super) mod action;
 pub(crate) mod data;
 pub(crate) mod start;
 
-#[cfg(test)]
-pub(crate) use data::{
-    legacy_connection_data_count, legacy_connection_data_insert, migrate_connection_data_for_test,
-};
-
 #[spacetimedb::table(accessor= tab_connection, vis_private,
     index(accessor=connection_exists,hash(columns=[origin_variant,target_variant,origin_id,target_id])),
     index(accessor=targets_of,hash(columns=[origin_variant,origin_id])),
@@ -613,12 +608,8 @@ fn data_of(
             connection.id
         )));
     }
-    ctx.connection_data_find(connection.id).ok_or_else(|| {
-        LbError::new(format!(
-            "Data connection {} has no data, it might not be migrated yet.",
-            connection.id
-        ))
-    })
+    ctx.connection_data_find(connection.id)
+        .ok_or_else(|| LbError::new(format!("Data connection {} has no data.", connection.id)))
 }
 
 /// The entries the data connection passes on from `data`, the output of its origin.
