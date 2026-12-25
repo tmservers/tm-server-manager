@@ -235,33 +235,6 @@ export const ConnectionActionRegistration = __t.enum("ConnectionActionRegistrati
 });
 export type ConnectionActionRegistration = __Infer<typeof ConnectionActionRegistration>;
 
-export const ConnectionData = __t.object("ConnectionData", {
-  competitionId: __t.u32(),
-  connectionId: __t.u32(),
-  get options() {
-    return ConnectionDataOption;
-  },
-});
-export type ConnectionData = __Infer<typeof ConnectionData>;
-
-// The tagged union or sum type for the algebraic type `ConnectionDataOption`.
-export const ConnectionDataOption = __t.enum("ConnectionDataOption", {
-  All: __t.unit(),
-  FirstN: __t.u8(),
-  LastN: __t.u8(),
-  Custom: __t.byteArray(),
-  get FirstOffsetN() {
-    return ConnectionDataOptionFirstOffsetN;
-  },
-});
-export type ConnectionDataOption = __Infer<typeof ConnectionDataOption>;
-
-export const ConnectionDataOptionFirstOffsetN = __t.object("ConnectionDataOptionFirstOffsetN", {
-  offset: __t.u8(),
-  take: __t.u8(),
-});
-export type ConnectionDataOptionFirstOffsetN = __Infer<typeof ConnectionDataOptionFirstOffsetN>;
-
 export const ConnectionDataV2 = __t.object("ConnectionDataV2", {
   competitionId: __t.u32(),
   connectionId: __t.u32(),
@@ -1045,21 +1018,6 @@ export const LbSettings = __t.enum("LbSettings", {
 });
 export type LbSettings = __Infer<typeof LbSettings>;
 
-// The tagged union or sum type for the algebraic type `LbSettingsV2`.
-export const LbSettingsV2 = __t.enum("LbSettingsV2", {
-  get Merge() {
-    return LbMergeSettings;
-  },
-  get Filter() {
-    return LbFilterSettings;
-  },
-  get Remap() {
-    return LbRemapSettings;
-  },
-  Finalize: __t.unit(),
-});
-export type LbSettingsV2 = __Infer<typeof LbSettingsV2>;
-
 // The tagged union or sum type for the algebraic type `LbSettingsV3`.
 export const LbSettingsV3 = __t.enum("LbSettingsV3", {
   Match: __t.unit(),
@@ -1152,20 +1110,6 @@ export const LeaderboardV1 = __t.object("LeaderboardV1", {
   },
 });
 export type LeaderboardV1 = __Infer<typeof LeaderboardV1>;
-
-export const LeaderboardV2 = __t.object("LeaderboardV2", {
-  name: __t.string(),
-  get settings() {
-    return __t.array(LbSettingsV2);
-  },
-  id: __t.u32(),
-  parentId: __t.u32(),
-  template: __t.bool(),
-  get status() {
-    return LeaderboardStatus;
-  },
-});
-export type LeaderboardV2 = __Infer<typeof LeaderboardV2>;
 
 export const LeaderboardV3 = __t.object("LeaderboardV3", {
   name: __t.string(),

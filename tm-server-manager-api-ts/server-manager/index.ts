@@ -78,10 +78,6 @@ import MatchUiEventReducer from "./match_ui_event_reducer";
 import MemberAddReducer from "./member_add_reducer";
 import MemberAssignPermissionReducer from "./member_assign_permission_reducer";
 import MemberRemoveReducer from "./member_remove_reducer";
-import MigrationConnectionDataToV2Reducer from "./migration_connection_data_to_v_2_reducer";
-import MigrationCurrentMapRecordsReducer from "./migration_current_map_records_reducer";
-import MigrationLeaderboardPendingReducer from "./migration_leaderboard_pending_reducer";
-import MigrationLeaderboardToV3Reducer from "./migration_leaderboard_to_v_3_reducer";
 import MonitoringAcceptAvailableReducer from "./monitoring_accept_available_reducer";
 import MonitoringConfiguredReducer from "./monitoring_configured_reducer";
 import MonitoringCreateReducer from "./monitoring_create_reducer";
@@ -813,10 +809,6 @@ const reducersSchema = __reducers(
   __reducerSchema("member_add", MemberAddReducer),
   __reducerSchema("member_assign_permission", MemberAssignPermissionReducer),
   __reducerSchema("member_remove", MemberRemoveReducer),
-  __reducerSchema("migration_connection_data_to_v2", MigrationConnectionDataToV2Reducer),
-  __reducerSchema("migration_current_map_records", MigrationCurrentMapRecordsReducer),
-  __reducerSchema("migration_leaderboard_pending", MigrationLeaderboardPendingReducer),
-  __reducerSchema("migration_leaderboard_to_v3", MigrationLeaderboardToV3Reducer),
   __reducerSchema("monitoring_accept_available", MonitoringAcceptAvailableReducer),
   __reducerSchema("monitoring_configured", MonitoringConfiguredReducer),
   __reducerSchema("monitoring_create", MonitoringCreateReducer),
