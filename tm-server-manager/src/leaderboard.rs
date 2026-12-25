@@ -1,6 +1,6 @@
 use spacetimedb::{
-    CtxDbRead, ProcedureContext, ReducerContext, SpacetimeType, Table, ViewContext, procedure,
-    reducer, table, view,
+    CtxDbRead, Local, ProcedureContext, ReducerContext, SpacetimeType, Table, ViewContext,
+    procedure, reducer, table, view,
 };
 
 use crate::leaderboard::completion::LeaderboardCompletionRead;
@@ -48,7 +48,7 @@ struct LeaderboardV1 {
     status: LeaderboardStatus,
 }
 
-/// Superseded by [`LeaderboardV3`], only kept until `migration_leaderboard_to_v3` moved the rows.
+/// Superseded by [`LeaderboardV3`], which has a copy of every row. Nothing reads or writes it anymore.
 #[table(accessor= tab_leaderboard_v2,vis_private)]
 pub struct LeaderboardV2 {
     name: String,
@@ -116,16 +116,10 @@ impl From<LeaderboardV2> for LeaderboardV3 {
     }
 }
 
-/// Moves the leaderboards over to the v3 table, it is safe to call this multiple times.
-#[reducer]
-fn migration_leaderboard_to_v3(ctx: &ReducerContext) -> Result<(), String> {
-    let rows: Vec<LeaderboardV2> = ctx.db.tab_leaderboard_v2().iter().collect();
-    for row in rows {
-        let id = row.id;
-        if ctx.db.tab_leaderboard_v3().id().find(id).is_none() {
-            ctx.db.tab_leaderboard_v3().try_insert(row.into())?;
-        }
-        ctx.db.tab_leaderboard_v2().id().delete(id);
+/// Copies the leaderboards to the v3 table, the v2 rows stay as they are.
+pub(crate) fn leaderboards_copy_to_v3(db: &Local) -> Result<(), String> {
+    for row in db.tab_leaderboard_v2().iter() {
+        db.tab_leaderboard_v3().try_insert(row.into())?;
     }
 
     Ok(())

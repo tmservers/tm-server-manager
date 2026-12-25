@@ -58,16 +58,6 @@ impl LeaderboardCompletionV1 {
     }
 }
 
-/// Backfill outstanding requests from before the pending table existed.
-#[reducer]
-fn migration_leaderboard_pending(ctx: &ReducerContext) {
-    for row in ctx.db.tab_completion().iter() {
-        if row.pending_since().is_some() {
-            row.enqueue(ctx);
-        }
-    }
-}
-
 #[table(accessor=tab_final_result,vis_private)]
 struct LeaderboardFinalResultV1 {
     #[primary_key]
@@ -408,28 +398,6 @@ pub(crate) mod tests {
             assert!(!ctx.node_is_finished(node));
             Ok(node)
         })
-    }
-
-    #[test]
-    fn migration_backfills_only_pending_requests_across_competitions() {
-        let w = World::new();
-        w.as_owner(|ctx| {
-            for id in 1..=5 {
-                ctx.leaderboard_set_manual(id, id);
-                let mut row = ctx.db.tab_completion().id().find(id).unwrap();
-                row.requested = (id != 3).then_some(ctx.timestamp);
-                row.finalized_at = (id == 4).then_some(ctx.timestamp);
-                row.error = (id == 5).then(|| "failed".into());
-                ctx.db.tab_completion().id().update(row);
-            }
-            migration_leaderboard_pending(ctx);
-            migration_leaderboard_pending(ctx);
-            let pending = ctx.db.tab_leaderboard_pending();
-            assert_eq!(pending.count(), 2);
-            assert!(pending.id().find(1).is_some());
-            assert!(pending.id().find(2).is_some());
-            Ok(())
-        });
     }
 
     #[test]

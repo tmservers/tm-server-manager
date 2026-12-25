@@ -10,8 +10,8 @@ use super::*;
 use crate::{
     competition::{
         connection::{
-            ConnectionKind, ConnectionWrite, TabConnection, legacy_connection_data_count,
-            legacy_connection_data_insert, migrate_connection_data_for_test,
+            ConnectionKind, ConnectionWrite, TabConnection, data::connection_data_copy_to_v2,
+            legacy_connection_data_count, legacy_connection_data_insert,
         },
         node::NodeRead,
     },
@@ -145,8 +145,8 @@ fn before_the_migration() -> spacetimedb::test_utils::TestContext {
 
 fn migrate(test: &spacetimedb::test_utils::TestContext) {
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        migrate_connection_data_for_test(ctx)?;
-        migration_leaderboard_to_v3(ctx)
+        connection_data_copy_to_v2(&ctx.db)?;
+        leaderboards_copy_to_v3(&ctx.db)
     })
     .unwrap();
 }
@@ -264,17 +264,13 @@ fn finalizing_now_ranks_every_match_with_its_own_mode() {
 }
 
 #[test]
-fn migrating_again_changes_nothing_and_new_leaderboards_get_new_ids() {
+fn the_old_rows_stay_and_new_leaderboards_get_new_ids() {
     let test = before_the_migration();
     migrate(&test);
-    let before = output(&test, 15);
 
-    migrate(&test);
-
-    assert_eq!(output(&test, 15), before);
     let cx = test.anonymous_view_context();
-    assert_eq!(cx.db_read_only().tab_leaderboard_v2().count(), 0);
-    assert_eq!(legacy_connection_data_count(&cx), 0);
+    assert_eq!(cx.db_read_only().tab_leaderboard_v2().count(), 11);
+    assert_eq!(legacy_connection_data_count(&cx), 16);
     assert_eq!(cx.db_read_only().tab_leaderboard_v3().count(), 11);
     let created = test
         .with_reducer_tx(TestAuth::internal(), |ctx| {

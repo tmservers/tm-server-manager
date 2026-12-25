@@ -1,5 +1,5 @@
 use spacetimedb::{
-    AnonymousViewContext, Query, ReducerContext, SpacetimeType, Table, reducer, table, view,
+    AnonymousViewContext, Local, Query, ReducerContext, SpacetimeType, Table, reducer, table, view,
 };
 
 use crate::{
@@ -22,7 +22,7 @@ use crate::{
     },
 };
 
-/// Superseded by [`ConnectionDataV2`], only kept until `migration_connection_data_to_v2` moved the rows.
+/// Superseded by [`ConnectionDataV2`], which has a copy of every row. Nothing reads or writes it anymore.
 #[derive(Debug)]
 #[table(accessor=tab_connection_data, vis_private)]
 pub struct ConnectionData {
@@ -182,36 +182,14 @@ pub(crate) fn legacy_connection_data_insert(
 }
 
 #[cfg(test)]
-pub(crate) fn migrate_connection_data_for_test(ctx: &ReducerContext) -> Result<(), String> {
-    migration_connection_data_to_v2(ctx)
-}
-
-#[cfg(test)]
 pub(crate) fn legacy_connection_data_count(ctx: &impl spacetimedb::CtxDbRead) -> u64 {
     ctx.db_read_only().tab_connection_data().count()
 }
 
-/// Moves the connection data over to the v2 table, it is safe to call this multiple times.
-#[reducer]
-fn migration_connection_data_to_v2(ctx: &ReducerContext) -> Result<(), String> {
-    let rows: Vec<ConnectionData> = ctx.db.tab_connection_data().iter().collect();
-    for row in rows {
-        let connection_id = row.connection_id;
-        if ctx
-            .db
-            .tab_connection_data_v2()
-            .connection_id()
-            .find(connection_id)
-            .is_none()
-        {
-            ctx.db
-                .tab_connection_data_v2()
-                .try_insert(row.try_into()?)?;
-        }
-        ctx.db
-            .tab_connection_data()
-            .connection_id()
-            .delete(connection_id);
+/// Copies the connection data to the v2 table, the old rows stay as they are.
+pub(crate) fn connection_data_copy_to_v2(db: &Local) -> Result<(), String> {
+    for row in db.tab_connection_data().iter() {
+        db.tab_connection_data_v2().try_insert(row.try_into()?)?;
     }
 
     Ok(())
@@ -320,11 +298,6 @@ impl<Db: spacetimedb::CtxDbWrite> ConnectionDataWrite for Db {
     fn connection_data_delete(&self, connection_id: u32) {
         self.db()
             .tab_connection_data_v2()
-            .connection_id()
-            .delete(connection_id);
-        // A connection deleted before the migration ran would otherwise be migrated back.
-        self.db()
-            .tab_connection_data()
             .connection_id()
             .delete(connection_id);
     }

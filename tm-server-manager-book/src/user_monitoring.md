@@ -39,7 +39,7 @@ By default, the script includes everyone in its inputs. To rank only tournament 
 | `map_leaderboard_at(map_id, timestamp)` | Best observed times achieved by the cutoff |
 | `map_scan_coverage(map_id)` | Page offsets, intervals, successful scans and failures |
 
-Map data is public. Subscribe to history only while displaying it. The current view reads an indexed table containing just the best record for each player and map. Each scan updates that table and history in one transaction. If upgrading a database from the history-only draft, run `migration_current_map_records(map_id)` once per existing map to backfill it. Fresh installations need no backfill. Sort rows client-side for display. Monitoring ranks by time, then achievement timestamp and user ID.
+Map data is public. Subscribe to history only while displaying it. The current view reads an indexed table containing just the best record for each player and map. Each scan updates that table and history in one transaction. Sort rows client-side for display. Monitoring ranks by time, then achievement timestamp and user ID.
 
 For large leaderboards use `FirstN32`, `Custom32` or `FirstOffsetN32` in a Select step. The original 16-bit variants remain available for saved pipelines.
 
@@ -52,8 +52,6 @@ Check `competition_monitorings` for the node status. Finishing a configured, run
 Check `competition_schedules` for `Failed`. Look up the schedule ID in `competition_schedule_failures(competition_id)` for the original cutoff and action error. Correct the failed input, then call `schedule_manual_run` to retry the remaining actions at that cutoff. This also works for absolute and relative deadlines. Successful actions stay resolved. A successful retry clears the failure row. A leaderboard cannot publish while a Monitoring input is still being configured.
 
 If a live monitor freezes while a leaderboard is waiting, its finished result satisfies that input. If the leaderboard deadline came first, the module selects observed PBs at the earlier cutoff so later runs cannot count.
-
-When upgrading a database with outstanding leaderboard finishes, call `migration_leaderboard_pending()` once after publishing. Each call scans all competitions in one transaction. Repeating it preserves existing cutoffs and adds only missing pending IDs. Fresh databases need no migration.
 
 Inspect `competition_leaderboard_completions` for pending scans. A stopped monitor, missing credentials or an unavailable API can delay publication. Resume monitoring or restore credentials and retry with `leaderboard_finish` to retain the original cutoff. Use `leaderboard_accept_available` only if you intend to finalize with the data already collected.
 
