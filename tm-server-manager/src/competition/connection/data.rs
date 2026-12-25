@@ -1,5 +1,5 @@
 use spacetimedb::{
-    AnonymousViewContext, Local, Query, ReducerContext, Table, reducer, table, view,
+    AnonymousViewContext, Local, Query, ReducerContext, SpacetimeType, Table, reducer, table, view,
 };
 
 use crate::{
@@ -15,24 +15,54 @@ use crate::{
         error::LbError,
         evaluate_steps,
         shape::{LbShape, check_steps},
-        steps::script::script_permission,
+        steps::{
+            script::script_permission,
+            select::{LbSelectFirstOffsetN, LbSelectPlaces, LbSelectSettings},
+        },
     },
 };
+
+/// Superseded by [`ConnectionDataV2`], which has a copy of every row. Nothing reads or writes it anymore.
+#[derive(Debug)]
+#[table(accessor=tab_connection_data, vis_private)]
+pub struct ConnectionData {
+    #[index(hash)]
+    competition_id: u32,
+    #[primary_key]
+    pub connection_id: u32,
+
+    options: ConnectionDataOption,
+}
+
+#[derive(Debug, SpacetimeType)]
+enum ConnectionDataOption {
+    All,
+    FirstN(u8),
+    LastN(u8),
+    Custom(Vec<u8>),
+    FirstOffsetN(ConnectionDataOptionFirstOffsetN),
+}
+
+#[derive(Debug, SpacetimeType)]
+struct ConnectionDataOptionFirstOffsetN {
+    offset: u8,
+    take: u8,
+}
 
 /// The leaderboard steps a data connection applies to the data flowing through it.
 #[derive(Debug)]
 #[table(accessor=tab_connection_data_v2, vis_private)]
 pub struct ConnectionDataV2 {
     #[index(hash)]
-    pub(crate) competition_id: u32,
+    competition_id: u32,
     #[primary_key]
     pub connection_id: u32,
 
     /// The inputs of a node are ordered by the slot of their connection, e.g. to seed the participants.
     /// Every input of a node has its own slot, only 0 can be shared by inputs whose order does not matter.
-    pub(crate) slot: u16,
+    slot: u16,
 
-    pub(crate) settings: Vec<LbSettingsV3>,
+    settings: Vec<LbSettingsV3>,
 }
 
 impl ConnectionDataV2 {
@@ -80,6 +110,89 @@ impl ConnectionDataV2 {
         check_steps(origin, &self.settings, input)
             .map_err(|error| error.in_connection(self.connection_id))
     }
+}
+
+impl TryFrom<ConnectionData> for ConnectionDataV2 {
+    type Error = String;
+
+    fn try_from(data: ConnectionData) -> Result<Self, Self::Error> {
+        // Every option except `All` took the match standings before selecting from them.
+        let places = match data.options {
+            ConnectionDataOption::All => None,
+            ConnectionDataOption::FirstN(n) => Some(LbSelectPlaces::FirstN(n.into())),
+            // Nothing used it, so selecting the last places got removed.
+            ConnectionDataOption::LastN(_) => {
+                return Err(format!(
+                    "Connection {} selects the last places, which cannot be migrated.",
+                    data.connection_id
+                ));
+            }
+            ConnectionDataOption::Custom(places) => Some(LbSelectPlaces::Custom(
+                places.into_iter().map(u16::from).collect(),
+            )),
+            ConnectionDataOption::FirstOffsetN(opt) => {
+                Some(LbSelectPlaces::FirstOffsetN(LbSelectFirstOffsetN {
+                    offset: opt.offset.into(),
+                    take: opt.take.into(),
+                }))
+            }
+        };
+        let settings = match places {
+            Some(places) => vec![
+                LbSettingsV3::Match,
+                LbSettingsV3::Select(LbSelectSettings {
+                    scope: Vec::new(),
+                    places,
+                }),
+            ],
+            None => Vec::new(),
+        };
+
+        Ok(ConnectionDataV2 {
+            competition_id: data.competition_id,
+            connection_id: data.connection_id,
+            settings,
+            slot: 0,
+        })
+    }
+}
+
+/// Inserts old connection data: 0 is all, 1 the first n, 2 custom places and 3 the first n after an offset.
+#[cfg(test)]
+pub(crate) fn legacy_connection_data_insert(
+    ctx: &ReducerContext,
+    connection_id: u32,
+    option: u8,
+    values: Vec<u8>,
+) {
+    let options = match option {
+        0 => ConnectionDataOption::All,
+        1 => ConnectionDataOption::FirstN(values[0]),
+        2 => ConnectionDataOption::Custom(values),
+        _ => ConnectionDataOption::FirstOffsetN(ConnectionDataOptionFirstOffsetN {
+            offset: values[0],
+            take: values[1],
+        }),
+    };
+    ctx.db.tab_connection_data().insert(ConnectionData {
+        competition_id: 1,
+        connection_id,
+        options,
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn legacy_connection_data_count(ctx: &impl spacetimedb::CtxDbRead) -> u64 {
+    ctx.db_read_only().tab_connection_data().count()
+}
+
+/// Copies the connection data to the v2 table, the old rows stay as they are.
+pub(crate) fn connection_data_copy_to_v2(db: &Local) -> Result<(), String> {
+    for row in db.tab_connection_data().iter() {
+        db.tab_connection_data_v2().try_insert(row.try_into()?)?;
+    }
+
+    Ok(())
 }
 
 #[reducer]
@@ -170,15 +283,6 @@ impl<Db: spacetimedb::CtxDbRead> ConnectionDataRead for Db {
             .connection_id()
             .find(connection_id)
     }
-}
-
-/// A migration has no context to write with.
-pub(crate) fn connection_data_insert_migrated(
-    db: &Local,
-    data: ConnectionDataV2,
-) -> Result<(), String> {
-    db.tab_connection_data_v2().try_insert(data)?;
-    Ok(())
 }
 
 pub(crate) trait ConnectionDataWrite: ConnectionDataRead {
@@ -291,5 +395,33 @@ mod tests {
 
         let users: Vec<u32> = inputs.iter().map(|input| input[0].user_id).collect();
         assert_eq!(users, vec![30, 20, 10]);
+    }
+
+    fn migrated(options: ConnectionDataOption) -> Result<Vec<LbSettingsV3>, String> {
+        ConnectionDataV2::try_from(ConnectionData {
+            competition_id: 1,
+            connection_id: 2,
+            options,
+        })
+        .map(|data| data.settings)
+    }
+
+    #[test]
+    fn migrated_options_select_from_the_match_standings() {
+        assert!(migrated(ConnectionDataOption::All).unwrap().is_empty());
+        assert!(matches!(
+            migrated(ConnectionDataOption::FirstN(3))
+                .unwrap()
+                .as_slice(),
+            [
+                LbSettingsV3::Match,
+                LbSettingsV3::Select(LbSelectSettings {
+                    places: LbSelectPlaces::FirstN(3),
+                    ..
+                })
+            ]
+        ));
+        // Selecting the last places does not exist anymore.
+        assert!(migrated(ConnectionDataOption::LastN(3)).is_err());
     }
 }

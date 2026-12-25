@@ -25,15 +25,40 @@ enum LbMergeKind {
     Rounds,
 }
 
+impl LbMergeSettings {
+    /// The old setting summing or averaging the scores of every user.
+    #[cfg(test)]
+    pub(crate) fn scores_for_test(average: bool) -> Self {
+        LbMergeSettings {
+            kind: LbMergeKind::Rounds,
+            action: if average {
+                LbMergeAction::Average
+            } else {
+                LbMergeAction::Summate
+            },
+            param: LbParams::Score,
+        }
+    }
+}
+
+impl From<LbMergeSettings> for LbMergeSettingsV2 {
+    fn from(settings: LbMergeSettings) -> Self {
+        LbMergeSettingsV2 {
+            action: settings.action,
+            param: settings.param,
+        }
+    }
+}
+
 /// Merges all entries of a participant into one, it keeps the map and team only if all of them share it.
 #[derive(Debug, SpacetimeType, Clone, Copy)]
 pub(crate) struct LbMergeSettingsV2 {
-    pub(crate) action: LbMergeAction,
-    pub(crate) param: LbParams,
+    action: LbMergeAction,
+    param: LbParams,
 }
 
 #[derive(Debug, SpacetimeType, Clone, Copy)]
-pub(crate) enum LbMergeAction {
+enum LbMergeAction {
     Average,
     Summate,
 }

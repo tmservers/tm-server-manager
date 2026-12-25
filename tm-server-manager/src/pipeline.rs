@@ -146,7 +146,7 @@ pub(crate) fn evaluate_steps(
 }
 
 #[derive(Debug, SpacetimeType, Clone, Copy)]
-pub(crate) enum LbParams {
+enum LbParams {
     Score,
     Time,
     Position,
