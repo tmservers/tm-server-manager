@@ -6,6 +6,7 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+pub mod archived_ghost_type;
 pub mod audience_type;
 pub mod auto_inc_type;
 pub mod ban_args_type;
@@ -110,6 +111,9 @@ pub mod event_raw_server_state_table;
 pub mod event_raw_server_state_type;
 pub mod event_type;
 pub mod finish_timeout_type;
+pub mod ghost_job_v_1_type;
+pub mod ghost_mode_type;
+pub mod ghost_state_type;
 pub mod give_up_type;
 pub mod input_create_reducer;
 pub mod input_v_1_type;
@@ -169,7 +173,11 @@ pub mod manialink_revise_reducer;
 pub mod manialink_revision_type;
 pub mod manialink_revisions_table;
 pub mod manialink_type;
+pub mod map_ghost_type;
+pub mod map_ghost_v_1_type;
+pub mod map_ghosts_table;
 pub mod map_leaderboard_at_table;
+pub mod map_nadeo_v_1_type;
 pub mod map_player_records_table;
 pub mod map_pool_config_type;
 pub mod map_position_type;
@@ -276,6 +284,7 @@ pub mod my_raw_servers_table;
 pub mod my_server_manialinks_table;
 pub mod my_team_invites_table;
 pub mod my_user_table;
+pub mod nadeo_pace_v_1_type;
 pub mod nadeo_token_pair_v_1_type;
 pub mod name_tick_type;
 pub mod name_worker_type;
@@ -453,6 +462,7 @@ pub mod warmup_round_type;
 pub mod warmup_timeout_type;
 pub mod way_point_type;
 
+pub use archived_ghost_type::ArchivedGhost;
 pub use audience_type::Audience;
 pub use auto_inc_type::AutoInc;
 pub use ban_args_type::BanArgs;
@@ -557,6 +567,9 @@ pub use event_raw_server_state_table::*;
 pub use event_raw_server_state_type::EventRawServerState;
 pub use event_type::Event;
 pub use finish_timeout_type::FinishTimeout;
+pub use ghost_job_v_1_type::GhostJobV1;
+pub use ghost_mode_type::GhostMode;
+pub use ghost_state_type::GhostState;
 pub use give_up_type::GiveUp;
 pub use input_create_reducer::input_create;
 pub use input_v_1_type::InputV1;
@@ -616,7 +629,11 @@ pub use manialink_revise_reducer::manialink_revise;
 pub use manialink_revision_type::ManialinkRevision;
 pub use manialink_revisions_table::*;
 pub use manialink_type::Manialink;
+pub use map_ghost_type::MapGhost;
+pub use map_ghost_v_1_type::MapGhostV1;
+pub use map_ghosts_table::*;
 pub use map_leaderboard_at_table::*;
+pub use map_nadeo_v_1_type::MapNadeoV1;
 pub use map_player_records_table::*;
 pub use map_pool_config_type::MapPoolConfig;
 pub use map_position_type::MapPosition;
@@ -723,6 +740,7 @@ pub use my_raw_servers_table::*;
 pub use my_server_manialinks_table::*;
 pub use my_team_invites_table::*;
 pub use my_user_table::*;
+pub use nadeo_pace_v_1_type::NadeoPaceV1;
 pub use nadeo_token_pair_v_1_type::NadeoTokenPairV1;
 pub use name_tick_type::NameTick;
 pub use name_worker_type::NameWorker;
@@ -2227,6 +2245,7 @@ pub struct DbUpdate {
     event_raw_server_method: __sdk::TableUpdate<EventRawServerMethod>,
     event_raw_server_state: __sdk::TableUpdate<EventRawServerState>,
     manialink_revisions: __sdk::TableUpdate<ManialinkRevision>,
+    map_ghosts: __sdk::TableUpdate<MapGhost>,
     map_leaderboard_at: __sdk::TableUpdate<MapRecordV1>,
     map_player_records: __sdk::TableUpdate<MapRecordV1>,
     map_record_history: __sdk::TableUpdate<MapRecordV1>,
@@ -2372,6 +2391,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "manialink_revisions" => db_update
                     .manialink_revisions
                     .append(manialink_revisions_table::parse_table_update(table_update)?),
+                "map_ghosts" => db_update
+                    .map_ghosts
+                    .append(map_ghosts_table::parse_table_update(table_update)?),
                 "map_leaderboard_at" => db_update
                     .map_leaderboard_at
                     .append(map_leaderboard_at_table::parse_table_update(table_update)?),
@@ -2633,6 +2655,7 @@ impl __sdk::DbUpdate for DbUpdate {
             "manialink_revisions",
             &self.manialink_revisions,
         );
+        diff.map_ghosts = cache.apply_diff_to_table::<MapGhost>("map_ghosts", &self.map_ghosts);
         diff.map_leaderboard_at = cache
             .apply_diff_to_table::<MapRecordV1>("map_leaderboard_at", &self.map_leaderboard_at);
         diff.map_player_records = cache
@@ -2830,6 +2853,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "manialink_revisions" => db_update
                     .manialink_revisions
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "map_ghosts" => db_update
+                    .map_ghosts
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "map_leaderboard_at" => db_update
                     .map_leaderboard_at
@@ -3057,6 +3083,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "manialink_revisions" => db_update
                     .manialink_revisions
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "map_ghosts" => db_update
+                    .map_ghosts
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "map_leaderboard_at" => db_update
                     .map_leaderboard_at
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -3227,6 +3256,7 @@ pub struct AppliedDiff<'r> {
     event_raw_server_method: __sdk::TableAppliedDiff<'r, EventRawServerMethod>,
     event_raw_server_state: __sdk::TableAppliedDiff<'r, EventRawServerState>,
     manialink_revisions: __sdk::TableAppliedDiff<'r, ManialinkRevision>,
+    map_ghosts: __sdk::TableAppliedDiff<'r, MapGhost>,
     map_leaderboard_at: __sdk::TableAppliedDiff<'r, MapRecordV1>,
     map_player_records: __sdk::TableAppliedDiff<'r, MapRecordV1>,
     map_record_history: __sdk::TableAppliedDiff<'r, MapRecordV1>,
@@ -3427,6 +3457,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.manialink_revisions,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<MapGhost>("map_ghosts", &self.map_ghosts, event);
         callbacks.invoke_table_row_callbacks::<MapRecordV1>(
             "map_leaderboard_at",
             &self.map_leaderboard_at,
@@ -4358,6 +4389,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         event_raw_server_method_table::register_table(client_cache);
         event_raw_server_state_table::register_table(client_cache);
         manialink_revisions_table::register_table(client_cache);
+        map_ghosts_table::register_table(client_cache);
         map_leaderboard_at_table::register_table(client_cache);
         map_player_records_table::register_table(client_cache);
         map_record_history_table::register_table(client_cache);

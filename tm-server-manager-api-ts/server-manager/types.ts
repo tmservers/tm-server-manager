@@ -10,6 +10,12 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const ArchivedGhost = __t.object("ArchivedGhost", {
+  size: __t.u32(),
+  fetchedAt: __t.timestamp(),
+});
+export type ArchivedGhost = __Infer<typeof ArchivedGhost>;
+
 // The tagged union or sum type for the algebraic type `Audience`.
 export const Audience = __t.enum("Audience", {
   Everyone: __t.unit(),
@@ -759,6 +765,33 @@ export const FinishTimeout = __t.enum("FinishTimeout", {
 });
 export type FinishTimeout = __Infer<typeof FinishTimeout>;
 
+export const GhostJobV1 = __t.object("GhostJobV1", {
+  ghostId: __t.uuid(),
+  due: __t.timestamp(),
+  attempts: __t.u32(),
+});
+export type GhostJobV1 = __Infer<typeof GhostJobV1>;
+
+// The tagged union or sum type for the algebraic type `GhostMode`.
+export const GhostMode = __t.enum("GhostMode", {
+  TimeAttack: __t.unit(),
+  TimeAttackClone: __t.unit(),
+  Unsupported: __t.unit(),
+});
+export type GhostMode = __Infer<typeof GhostMode>;
+
+// The tagged union or sum type for the algebraic type `GhostState`.
+export const GhostState = __t.enum("GhostState", {
+  Queued: __t.unit(),
+  get Archived() {
+    return ArchivedGhost;
+  },
+  Superseded: __t.unit(),
+  Secret: __t.unit(),
+  Failed: __t.string(),
+});
+export type GhostState = __Infer<typeof GhostState>;
+
 export const GiveUp = __t.object("GiveUp", {
   accountId: __t.string(),
   time: __t.u32(),
@@ -1236,6 +1269,38 @@ export const Map = __t.object("Map", {
 });
 export type Map = __Infer<typeof Map>;
 
+export const MapGhost = __t.object("MapGhost", {
+  id: __t.uuid(),
+  mapId: __t.u32(),
+  userId: __t.u32(),
+  time: __t.u32(),
+  timestamp: __t.timestamp(),
+  get state() {
+    return GhostState;
+  },
+});
+export type MapGhost = __Infer<typeof MapGhost>;
+
+export const MapGhostV1 = __t.object("MapGhostV1", {
+  id: __t.uuid(),
+  mapId: __t.u32(),
+  userId: __t.u32(),
+  time: __t.u32(),
+  get state() {
+    return GhostState;
+  },
+});
+export type MapGhostV1 = __Infer<typeof MapGhostV1>;
+
+export const MapNadeoV1 = __t.object("MapNadeoV1", {
+  mapId: __t.u32(),
+  nadeoId: __t.uuid(),
+  get mode() {
+    return GhostMode;
+  },
+});
+export type MapNadeoV1 = __Infer<typeof MapNadeoV1>;
+
 export const MapPoolConfig = __t.object("MapPoolConfig", {
   start: __t.u32(),
   mapUids: __t.array(__t.string()),
@@ -1700,6 +1765,13 @@ export const MyCompetitionPermissions = __t.object("MyCompetitionPermissions", {
   permissions: __t.u64(),
 });
 export type MyCompetitionPermissions = __Infer<typeof MyCompetitionPermissions>;
+
+export const NadeoPaceV1 = __t.object("NadeoPaceV1", {
+  id: __t.u8(),
+  last: __t.timestamp(),
+  page: __t.bool(),
+});
+export type NadeoPaceV1 = __Infer<typeof NadeoPaceV1>;
 
 export const NadeoTokenPairV1 = __t.object("NadeoTokenPairV1", {
   accessToken: __t.string(),

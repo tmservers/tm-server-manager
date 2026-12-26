@@ -33,6 +33,13 @@ Without credentials, records still ingest and unnamed users retain their
 numeric fallback. After provisioning credentials, reconnect a client and
 verify the public `users` subscription before rolling out the panel update.
 
+## Ghost archive
+
+The module can save the top three ghosts of monitored maps to an S3 compatible
+bucket such as Cloudflare R2. It is off until the module environment holds the
+`S3_*` variables, see "Ghost archive" in
+`tm-server-manager-book/src/user_monitoring.md`.
+
 # Docker Compose Example to connect a server.
 The simplest way is `tmservers-aio`, one container with the bridge and a Trackmania server.
 The server in it is patched to accept maps over the usual ~7 MB limit.

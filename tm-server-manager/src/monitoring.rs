@@ -14,6 +14,7 @@ use spacetimedb::{
     CtxDbRead, CtxDbWrite, ProcedureContext, ReducerContext, SpacetimeType, Table, Timestamp, Uuid,
     procedure, reducer, table, view,
 };
+mod ghost;
 pub(crate) mod scan;
 use scan::{MapScanRead, MapScanUpdate, MapScanWrite};
 #[cfg(test)]
@@ -464,8 +465,15 @@ fn monitoring_scan_now(ctx: &ReducerContext, id: u32) -> Result<(), String> {
     }
     for t in ctx.monitoring_targets(id) {
         ctx.map_scan_request(t.map_id, t.limit);
+        ghost::retry_failed(ctx, t.map_id);
     }
     Ok(())
+}
+
+/// Whether the results of a monitor or a leaderboard wait for their last scans.
+fn finishing(ctx: &ReducerContext) -> bool {
+    ctx.db.tab_monitoring_pending().count() != 0
+        || crate::leaderboard::completion::leaderboards_finishing(ctx)
 }
 
 pub(crate) trait MonitoringFinalization {

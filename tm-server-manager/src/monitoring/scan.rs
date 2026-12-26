@@ -1,4 +1,4 @@
-//! A single periodic dispatcher bounds the global request rate. Each page is
+//! A single periodic dispatcher bounds the global request rate, ghosts included. Each page is
 //! leased before HTTP so a slow request cannot race another tick for that page.
 use super::*;
 use crate::leaderboard::completion::LeaderboardCompletionPoll;
@@ -117,6 +117,8 @@ impl<Db: CtxDbRead> MapScanRead for Db {
 pub(crate) trait MapScanWrite: MapScanRead {
     fn map_scan_enable(&self, map_id: u32, offset: u32);
     fn map_scan_replan(&self, map: u32);
+    /// The dispatcher only runs while there are pages to scan or ghosts to fetch.
+    fn map_scan_tick_sync(&self);
     fn map_scan_ingest(&self, map_id: u32, entries: &[Entry]) -> Result<(), String>;
 }
 impl<Db: CtxDbWrite> MapScanWrite for Db {
@@ -182,12 +184,16 @@ impl<Db: CtxDbWrite> MapScanWrite for Db {
         {
             self.map_scan_enable(map, next)
         }
-        if db
+        self.map_scan_tick_sync();
+    }
+    fn map_scan_tick_sync(&self) {
+        let db = self.db();
+        let scanning = db
             .tab_scan_page()
             .next()
             .filter(..disabled_schedule())
-            .any(|p| p.interval_seconds != 0)
-        {
+            .any(|p| p.interval_seconds != 0);
+        if scanning || ghost::has_jobs(self) {
             if db.tab_scan_tick().id().find(1).is_none() {
                 db.tab_scan_tick().insert(MapScanTickV1 {
                     id: 1,
@@ -213,12 +219,13 @@ impl<Db: CtxDbWrite> MapScanWrite for Db {
 }
 pub(crate) trait MapScanUpdate: MapScanWrite {
     fn map_scan_request(&self, map: u32, limit: u32);
+    /// Returns whether the result was still wanted.
     fn map_scan_complete(
         &self,
         lease: &MapScanPageV1,
         account: &CompetitionNadeoCredentialsV1,
         result: &Result<Vec<Entry>, Failure>,
-    ) -> Result<(), String>;
+    ) -> Result<bool, String>;
 }
 impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp> MapScanUpdate for Db {
     fn map_scan_request(&self, map: u32, limit: u32) {
@@ -234,12 +241,12 @@ impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp> MapScanUpdate for Db {
         lease: &MapScanPageV1,
         account: &CompetitionNadeoCredentialsV1,
         result: &Result<Vec<Entry>, Failure>,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let Some(mut page) = self.db().tab_scan_page().id().find(lease.id) else {
-            return Ok(());
+            return Ok(false);
         };
         if page.revision != lease.revision || !self.nadeo_credentials_current(account) {
-            return Ok(());
+            return Ok(false);
         }
         let now = self.timestamp();
         let mut status = self
@@ -281,7 +288,7 @@ impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp> MapScanUpdate for Db {
         }
         self.nadeo_account_update(status);
         self.db().tab_scan_page().id().update(page);
-        Ok(())
+        Ok(true)
     }
 }
 trait MapScanClaim {
@@ -336,15 +343,81 @@ impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp + spacetimedb::CtxWithRng> M
     }
 }
 
+/// When the last work was sent to Nadeo and of which kind it was.
+#[table(accessor=tab_nadeo_pace,vis_private)]
+struct NadeoPaceV1 {
+    #[primary_key]
+    id: u8,
+    last: Timestamp,
+    page: bool,
+}
+
+enum Work {
+    Page(Box<(MapScanPageV1, CompetitionNadeoCredentialsV1, String)>),
+    Ghost(Box<ghost::GhostClaim>),
+}
+
+/// Five seconds between requests, minus some slack because ticks are never exactly on time.
+const PACE: Duration = Duration::from_millis(4900);
+
+/// Hands out one page or one ghost every five seconds, over all competitions.
+fn dispatch(ctx: &ReducerContext) -> Option<Work> {
+    let paces = ctx.db.tab_nadeo_pace();
+    let pace = paces.id().find(0);
+    if pace.as_ref().is_some_and(|p| ctx.timestamp < p.last + PACE) {
+        return None;
+    }
+    let page = || ctx.map_scan_claim().map(|c| Work::Page(Box::new(c)));
+    let ghost = || ghost::claim(ctx).map(|c| Work::Ghost(Box::new(c)));
+    // Take turns so neither starves the other, but ghosts can wait for final results.
+    let work = if pace.as_ref().is_some_and(|p| p.page) && !finishing(ctx) {
+        ghost().or_else(page)
+    } else {
+        page().or_else(ghost)
+    }?;
+    let row = NadeoPaceV1 {
+        id: 0,
+        last: ctx.timestamp,
+        page: matches!(work, Work::Page(_)),
+    };
+    if pace.is_some() {
+        paces.id().update(row);
+    } else {
+        paces.insert(row);
+    }
+    Some(work)
+}
+
+pub(super) fn run(ctx: &mut ProcedureContext) -> Result<(), String> {
+    match ctx.with_tx(|tx| dispatch(tx)) {
+        Some(Work::Page(claim)) => {
+            let (lease, mut account, uid) = *claim;
+            let result = account.page(ctx, &uid, lease.offset);
+            ctx.try_with_tx(|tx| {
+                if tx.map_scan_complete(&lease, &account, &result)?
+                    && lease.offset == 0
+                    && let Ok(entries) = &result
+                {
+                    ghost::detect(tx, lease.map_id, entries)?;
+                }
+                Ok(())
+            })
+        }
+        Some(Work::Ghost(mut claim)) => {
+            let result = ghost::transfer(ctx, &mut claim);
+            ctx.with_tx(|tx| ghost::complete(tx, &claim, &result));
+            Ok(())
+        }
+        None => Ok(()),
+    }
+}
+
 #[procedure]
 fn map_scan_exec(ctx: &mut ProcedureContext, _tick: MapScanTickV1) -> Result<(), String> {
     if ctx.sender() != ctx.database_identity() {
         return Err("Only the scheduler may dispatch scans".into());
     }
-    if let Some((lease, mut account, uid)) = ctx.with_tx(|tx| tx.map_scan_claim()) {
-        let result = account.page(ctx, &uid, lease.offset);
-        ctx.try_with_tx(|tx| tx.map_scan_complete(&lease, &account, &result))?;
-    }
+    run(ctx)?;
     ctx.poll_leaderboard_completions();
     ctx.try_with_tx(|tx| tx.monitoring_check_pending())
 }
@@ -547,4 +620,9 @@ pub(super) fn complete_test_page(w: &crate::test_world::World) {
         ctx.map_scan_complete(&page, &account, &Ok(vec![]))?;
         ctx.monitoring_check_pending()
     });
+}
+
+#[cfg(test)]
+pub(super) fn ticking(ctx: &ReducerContext) -> bool {
+    ctx.db.tab_scan_tick().id().find(1).is_some()
 }
