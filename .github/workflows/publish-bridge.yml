@@ -8,6 +8,15 @@ on:
 jobs:
   docker:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: bridge
+            image: kistz/tmservers-bridge
+          # The bridge with an embedded, map size patched Trackmania server.
+          - target: aio
+            image: kistz/tmservers-aio
     steps:
       - name: Login to Docker Hub
         uses: docker/login-action@v4
@@ -21,5 +30,6 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
+          target: ${{ matrix.target }}
           push: true
-          tags: kistz/tmservers-bridge:${{ github.ref_name }}, kistz/tmservers-bridge:latest
+          tags: ${{ matrix.image }}:${{ github.ref_name }}, ${{ matrix.image }}:latest

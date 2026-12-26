@@ -13,7 +13,11 @@ pub mod env;
 pub mod input;
 pub mod leaderboard;
 pub mod maps;
+mod migration;
+mod monitoring;
+mod nadeo;
 pub mod output;
+pub mod pipeline;
 pub mod project;
 pub mod raw_server;
 pub mod record;
@@ -22,6 +26,9 @@ pub mod schedule;
 pub mod tm_match;
 pub mod tm_server;
 pub mod user;
+
+#[cfg(test)]
+pub(crate) mod test_world;
 
 // This is to avoid the enum variants to become camelCase
 #[spacetimedb::settings]
@@ -37,6 +44,7 @@ struct SpacetimeAuthClaims {
 
 #[spacetimedb::reducer(client_connected)]
 fn client_connected(ctx: &ReducerContext) -> Result<(), String> {
+    user::names::enable(ctx);
     // If someone tries to connect with a token it needs to be a token from SpacetimeAuth
     // with the Trackmania provider. Otherwise you should connect annonymously.
     if let Some(jwt) = ctx.sender_auth().jwt() {

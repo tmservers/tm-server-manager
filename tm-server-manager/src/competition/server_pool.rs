@@ -2,7 +2,7 @@ use spacetimedb::{ReducerContext, Table, ViewContext, reducer, table, view};
 
 use crate::{
     authorization::Authorization,
-    competition::{CompetitionPermissionsV1, CompetitionRead},
+    competition::{CompetitionPermissionsV1, CompetitionRead, connection::start::NodeStartWrite},
     raw_server::{
         CompetitionRawServer, RawServerV1, TabRawServerRead, occupation::TabRawServerOccupationRead,
     },
@@ -18,7 +18,7 @@ pub struct CompetitionServer {
 
 /// Allows a user to lend a server he owns to a project.
 #[reducer]
-fn raw_server_add(ctx: &ReducerContext, server_id: u32, competition_id: u32) -> Result<(), String> {
+pub(crate) fn raw_server_add(ctx: &ReducerContext, server_id: u32, competition_id: u32) -> Result<(), String> {
     let user_id = ctx
         .auth_builder(competition_id)
         .permission(CompetitionPermissionsV1::RAW_SERVER_ADD)
@@ -46,6 +46,9 @@ fn raw_server_add(ctx: &ReducerContext, server_id: u32, competition_id: u32) -> 
             competition_id,
             server_id,
         })?;
+
+    // The server can be used by the nodes which wait for one.
+    ctx.node_starts_retry(server_id);
 
     Ok(())
 }
@@ -145,6 +148,8 @@ fn competition_occupied_server_pool(
 
 pub(crate) trait TabCompetitionServerPoolRead {
     fn server_pool_available(&self, competition_id: u32) -> Vec<RawServerV1>;
+    /// The competitions the server is lent to.
+    fn server_lent_to(&self, server_id: u32) -> impl Iterator<Item = u32>;
 }
 
 impl<Db: spacetimedb::CtxDbRead> TabCompetitionServerPoolRead for Db {
@@ -173,5 +178,13 @@ impl<Db: spacetimedb::CtxDbRead> TabCompetitionServerPoolRead for Db {
         }
 
         servers
+    }
+
+    fn server_lent_to(&self, server_id: u32) -> impl Iterator<Item = u32> {
+        self.db_read_only()
+            .tab_competition_raw_server()
+            .server_id()
+            .filter(server_id)
+            .map(|lent| lent.competition_id)
     }
 }

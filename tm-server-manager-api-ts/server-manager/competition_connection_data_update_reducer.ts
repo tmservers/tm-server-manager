@@ -11,12 +11,13 @@ import {
 } from "spacetimedb";
 
 import {
-  ConnectionDataOption,
+  LbSettingsV3,
 } from "./types";
 
 export default {
   connectionId: __t.u32(),
-  get option() {
-    return ConnectionDataOption;
+  get settings() {
+    return __t.array(LbSettingsV3);
   },
+  slot: __t.u16(),
 };

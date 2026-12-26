@@ -7,7 +7,7 @@ use crate::{
     authorization::Authorization,
     competition::{
         CompetitionPermissionsV1, CompetitionRead,
-        connection::internal_graph_resolution_node_finished,
+        connection::resolve_at,
         node::{NodeHandle, NodeWrite, Vec2},
     },
 };
@@ -33,6 +33,10 @@ pub struct ScheduleV1 {
 impl ScheduleV1 {
     pub(crate) fn parent_id(&self) -> u32 {
         self.parent_id
+    }
+
+    pub(crate) fn is_configured(&self) -> bool {
+        self.status == ScheduleStatus::Configured
     }
 
     pub(crate) fn is_finished(&self) -> bool {
@@ -62,6 +66,17 @@ pub enum ScheduleSettings {
     Relative(TimeDuration),
 }
 
+// Keep ScheduleStatus a unit-only enum so existing tab_schedule rows retain their layout.
+#[table(accessor = tab_schedule_action_failure, vis_private)]
+pub(crate) struct ScheduleActionFailureV1 {
+    #[primary_key]
+    schedule_id: u32,
+    #[index(hash)]
+    competition_id: u32,
+    pub(crate) cutoff: Timestamp,
+    pub(crate) error: String,
+}
+
 #[derive(Debug, SpacetimeType, PartialEq, Eq, Clone, Copy)]
 enum ScheduleStatus {
     Configuring,
@@ -71,6 +86,7 @@ enum ScheduleStatus {
     /// Deprecated, nothing leads to it anymore.
     /// It only stays because removing a variant of a type stored in a table is not possible.
     Locked,
+    Failed,
 }
 
 impl ScheduleStatus {
@@ -80,7 +96,7 @@ impl ScheduleStatus {
             ScheduleStatus::Configured => true,
             ScheduleStatus::Waiting => true,
             ScheduleStatus::Finished => false,
-            ScheduleStatus::Locked => false,
+            ScheduleStatus::Locked | ScheduleStatus::Failed => false,
         }
     }
 }
@@ -101,21 +117,62 @@ fn on_schedule_exec(ctx: &ReducerContext, arg: ScheduleExecV1) -> Result<(), Str
         return Err("Only the Databse is permitted to call this reducer.".into());
     }
 
-    let Some(mut schedule) = ctx.db.tab_schedule().id().find(arg.schedule_id) else {
+    let Some(schedule) = ctx.db.tab_schedule().id().find(arg.schedule_id) else {
         return Err("Invalid schedule".into());
     };
 
-    schedule.status = ScheduleStatus::Finished;
-
-    ctx.db.tab_schedule().id().update(schedule);
-
-    internal_graph_resolution_node_finished(ctx, NodeHandle::ScheduleV1(arg.schedule_id))?;
-
+    let ScheduleAt::Time(cutoff) = arg.scheduled_at else {
+        return Err("Expected a single cutoff".into());
+    };
+    ctx.schedule_fire(schedule, cutoff);
     Ok(())
 }
 
+trait ScheduleExecution {
+    fn schedule_fire(&self, schedule: ScheduleV1, cutoff: Timestamp);
+}
+impl ScheduleExecution for ReducerContext {
+    fn schedule_fire(&self, mut schedule: ScheduleV1, cutoff: Timestamp) {
+        let failures = self.db.tab_schedule_action_failure();
+        failures.schedule_id().delete(schedule.id);
+        schedule.status = match resolve_at(self, NodeHandle::ScheduleV1(schedule.id), cutoff) {
+            Ok(()) => ScheduleStatus::Finished,
+            Err(error) => {
+                failures.insert(ScheduleActionFailureV1 {
+                    schedule_id: schedule.id,
+                    competition_id: schedule.parent_id,
+                    cutoff,
+                    error,
+                });
+                ScheduleStatus::Failed
+            }
+        };
+        self.db.tab_schedule().id().update(schedule);
+    }
+}
+
+#[spacetimedb::view(accessor=competition_schedule_failures,public)]
+fn competition_schedule_failures(
+    ctx: &spacetimedb::AnonymousViewContext,
+    competition_id: u32,
+) -> Vec<ScheduleActionFailureV1> {
+    ctx.db
+        .tab_schedule_action_failure()
+        .competition_id()
+        .filter(competition_id)
+        .collect()
+}
+
+#[spacetimedb::view(accessor=competition_schedules,public)]
+fn competition_schedules(
+    ctx: &spacetimedb::AnonymousViewContext,
+    competition_id: u32,
+) -> Vec<ScheduleV1> {
+    ctx.schedules_with_competition(competition_id).collect()
+}
+
 #[reducer]
-fn schedule_create(
+pub(crate) fn schedule_create(
     ctx: &ReducerContext,
     name: String,
     parent_id: u32,
@@ -123,27 +180,22 @@ fn schedule_create(
     with_template: u32,
     as_template: bool,
 ) -> Result<(), String> {
-    todo!();
-
     ctx.auth_builder(parent_id)
         .permission(CompetitionPermissionsV1::SCHEDULE_CREATE)
         .authorize()?;
 
-    if ctx.competition_find(parent_id)?.is_template() {
-        return Err("Cannot add a normal node to a match".into());
-    };
+    ctx.competition_find(parent_id)?;
 
     if with_template != 0 {
-        todo!()
-    } else {
-        ScheduleWrite::schedule_create(ctx, name, parent_id, position, None, as_template)?;
+        return Err("Instantiate schedules through a competition template".into());
     }
+    ScheduleWrite::schedule_create(ctx, name, parent_id, position, None, as_template)?;
 
     Ok(())
 }
 
 #[reducer]
-fn schedule_configured(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+pub(crate) fn schedule_configured(ctx: &ReducerContext, id: u32) -> Result<(), String> {
     let Some(mut schedule) = ctx.db.tab_schedule().id().find(id) else {
         return Err("Invalid schedule".into());
     };
@@ -157,7 +209,7 @@ fn schedule_configured(ctx: &ReducerContext, id: u32) -> Result<(), String> {
     }
 
     if matches!(schedule.settings, ScheduleSettings::Absolute(_)) {
-        if schedule.is_template() {
+        if schedule.is_template() || ctx.competition_find(schedule.parent_id)?.is_template() {
             return Err(
                 "Cannot set a absolute schedule to configured in a template. Please do it when instantiated.".into(),
             );
@@ -181,7 +233,7 @@ fn schedule_configured(ctx: &ReducerContext, id: u32) -> Result<(), String> {
 }
 
 #[reducer]
-fn schedule_settings_update(
+pub(crate) fn schedule_settings_update(
     ctx: &ReducerContext,
     id: u32,
     settings: ScheduleSettings,
@@ -195,6 +247,9 @@ fn schedule_settings_update(
         .authorize()?;
 
     schedule.can_mutate_settings()?;
+    if schedule.status != ScheduleStatus::Configuring {
+        return Err("Schedule is already configured".into());
+    }
 
     schedule.settings = settings;
 
@@ -204,35 +259,31 @@ fn schedule_settings_update(
 }
 
 #[reducer]
-fn schedule_manual_run(ctx: &ReducerContext, id: u32) -> Result<(), String> {
-    let Some(mut schedule) = ctx.db.tab_schedule().id().find(id) else {
+pub(crate) fn schedule_manual_run(ctx: &ReducerContext, id: u32) -> Result<(), String> {
+    let Some(schedule) = ctx.db.tab_schedule().id().find(id) else {
         return Err("Invalid schedule".into());
     };
 
-    if schedule.is_template() {
+    if schedule.is_template() || ctx.competition_find(schedule.parent_id)?.is_template() {
         return Err("Cannot manually run a template schedule".into());
     }
 
     ctx.auth_builder(schedule.parent_id)
-        //TODO
-        //.permission(CompetitionPermissionsV1::SCHEDULE_CREATE)
+        .permission(CompetitionPermissionsV1::SCHEDULE_CREATE)
         .authorize()?;
 
-    if schedule.status != ScheduleStatus::Configured {
-        return Err("Schedule cannot be started".into());
-    }
-
-    //Maybe we should also allow to run non manual schedules?
-    if !matches!(schedule.settings, ScheduleSettings::Manual) {
-        return Err("Tried to manually run a non manual schedule.".into());
-    }
-
-    schedule.status = ScheduleStatus::Finished;
-
-    ctx.db.tab_schedule().id().update(schedule);
-
-    internal_graph_resolution_node_finished(ctx, NodeHandle::ScheduleV1(id))?;
-
+    let cutoff = match schedule.status {
+        ScheduleStatus::Failed => {
+            ctx.schedule_failure(id)
+                .ok_or("Missing failed schedule cutoff")?
+                .cutoff
+        }
+        ScheduleStatus::Configured if matches!(schedule.settings, ScheduleSettings::Manual) => {
+            ctx.timestamp
+        }
+        _ => return Err("Schedule cannot be started".into()),
+    };
+    ctx.schedule_fire(schedule, cutoff);
     Ok(())
 }
 
@@ -247,11 +298,19 @@ pub fn my_comeptition_schedules(
 } */
 
 pub(crate) trait ScheduleRead {
+    fn schedule_failure(&self, id: u32) -> Option<ScheduleActionFailureV1>;
     fn schedule_find(&self, id: u32) -> Result<ScheduleV1, String>;
     fn schedules_with_competition(&self, competition_id: u32) -> impl Iterator<Item = ScheduleV1>;
 }
 
 impl<Db: CtxDbRead> ScheduleRead for Db {
+    fn schedule_failure(&self, id: u32) -> Option<ScheduleActionFailureV1> {
+        self.db_read_only()
+            .tab_schedule_action_failure()
+            .schedule_id()
+            .find(id)
+    }
+
     fn schedule_find(&self, id: u32) -> Result<ScheduleV1, String> {
         let Some(schedule) = self.db_read_only().tab_schedule().id().find(id) else {
             return Err("Leaderboard not found!".into());
@@ -290,7 +349,7 @@ impl<Db: spacetimedb::CtxDbWrite> ScheduleWrite for Db {
             schedule_id,
             scheduled_at: match schedule.settings {
                 ScheduleSettings::Relative(time) => ScheduleAt::Time(now + time),
-                _ => unreachable!(),
+                _ => return Err("Only relative schedules start from dependencies".into()),
             },
         })?;
 
@@ -325,7 +384,7 @@ impl<Db: spacetimedb::CtxDbWrite> ScheduleWrite for Db {
             ScheduleV1 {
                 id: 0,
                 parent_id,
-                template: false,
+                template: as_template,
                 settings: ScheduleSettings::Manual,
                 status: ScheduleStatus::Configuring,
                 name,

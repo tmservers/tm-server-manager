@@ -11,11 +11,18 @@ use tm_server_manager_api_rs::DbConnection;
 use tm_server_manager_api_rs::ErrorContext;
 use tm_server_manager_api_rs::EventRawServerMethodTableAccess;
 use tm_server_manager_api_rs::EventRawServerStateTableAccess;
+use tm_server_manager_api_rs::MyMatchDriverProgressTableAccess;
+use tm_server_manager_api_rs::MyMatchUiDataTableAccess;
 use tm_server_manager_api_rs::RawServerPermittedPlayersTableAccess;
 use tm_server_manager_api_rs::RawServerPlayerDestinationTableAccess;
 use tm_server_manager_api_rs::event_raw_server_methodQueryTableAccess;
 use tm_server_manager_api_rs::event_raw_server_stateQueryTableAccess;
 use tm_server_manager_api_rs::login_as_server;
+use tm_server_manager_api_rs::my_match_driver_progressQueryTableAccess;
+use tm_server_manager_api_rs::my_match_teamsQueryTableAccess;
+use tm_server_manager_api_rs::my_match_ui_dataQueryTableAccess;
+use tm_server_manager_api_rs::my_server_manialinksQueryTableAccess;
+use tm_server_manager_api_rs::raw_server_driver_modes;
 use tm_server_manager_api_rs::raw_server_permitted_playersQueryTableAccess;
 use tm_server_manager_api_rs::raw_server_player_destinationQueryTableAccess;
 use tokio::sync::RwLock;
@@ -99,6 +106,17 @@ impl MyDbConnection {
         };
 
         tracing::info!("Successfully connected to tmservers.live!");
+        if seamless {
+            crate::driver::driver_reconnected();
+        }
+
+        // The manager only gives the server matches whose mode this bridge plays.
+        if let Err(err) = spacetime
+            .reducers
+            .raw_server_driver_modes(tm_mode_driver_builtin::supported())
+        {
+            tracing::error!("Could not report the modes of the driver: {err}");
+        }
 
         // Initialize state subscriptions for the server.
         _ = spacetime
@@ -115,6 +133,10 @@ impl MyDbConnection {
                     .event_raw_server_state()
                     .r#where(|s| s.server_id.eq(server_id))
             })
+            .add_query(|ctx| ctx.from.my_match_driver_progress())
+            .add_query(|ctx| ctx.from.my_match_teams())
+            .add_query(|ctx| ctx.from.my_server_manialinks())
+            .add_query(|ctx| ctx.from.my_match_ui_data())
             .add_query(|ctx| ctx.from.raw_server_permitted_players())
             .add_query(|ctx| ctx.from.raw_server_player_destination())
             .subscribe();
@@ -123,6 +145,25 @@ impl MyDbConnection {
             .db
             .event_raw_server_state()
             .on_insert(metadata_update);
+
+        // After the connection came back, the records the manager missed go again.
+        spacetime
+            .db
+            .my_match_driver_progress()
+            .on_insert(|_, driver| {
+                let (session, last_seq) = (driver.session, driver.last_seq);
+                tokio::spawn(crate::driver::driver_resend(session, last_seq));
+            });
+
+        // What the manialinks of the match show changed.
+        spacetime
+            .db
+            .my_match_ui_data()
+            .on_insert(|_, _| crate::driver::driver_ui_data_changed());
+        spacetime
+            .db
+            .my_match_ui_data()
+            .on_delete(|_, _| crate::driver::driver_ui_data_changed());
 
         spacetime
             .db
@@ -143,19 +184,32 @@ impl MyDbConnection {
             .raw_server_player_destination()
             .on_insert(|_, _| check_players_have_destination());
 
-        sync_players().await;
+        if let Err(error) = sync_players().await {
+            tracing::error!(
+                "Failed to fetch the player list and thus could not synchronize the server state. Reason: {error}"
+            );
+            return false;
+        }
 
         true
     }
 }
 
-fn on_connection_error(ctx: &ErrorContext, error: spacetimedb_sdk::Error) {
+fn on_connection_error(
+    ctx: &ErrorContext,
+    error: spacetimedb_sdk::Error,
+    _: Option<spacetimedb_sdk::NextReconnect>,
+) {
     tracing::error!("{:?}", ctx.event);
     tracing::error!("{error:?}");
     tokio::spawn(spacetime_disconnected());
 }
 
-fn on_stdb_disconnected(_: &ErrorContext, err: Option<spacetimedb_sdk::Error>) {
+fn on_stdb_disconnected(
+    _: &ErrorContext,
+    err: Option<spacetimedb_sdk::Error>,
+    _: Option<spacetimedb_sdk::NextReconnect>,
+) {
     if let Some(err) = err {
         tracing::error!(
             "Forcefully disconnected from SpacetimeDB with Error: {}",

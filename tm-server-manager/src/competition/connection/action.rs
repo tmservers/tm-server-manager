@@ -1,5 +1,7 @@
 use spacetimedb::{ReducerContext, SpacetimeType, reducer, table};
 
+use crate::leaderboard::completion::LeaderboardFinalization;
+use crate::monitoring::MonitoringFinalization;
 use crate::{
     authorization::Authorization,
     competition::{
@@ -37,9 +39,10 @@ impl TabConnectionAction {
                 NodeHandle::CompetitionV1(_) => unreachable!(),
                 NodeHandle::ScheduleV1(_) => unreachable!(),
                 NodeHandle::ServerV1(_) => unreachable!(),
+                NodeHandle::MonitoringV1(_) => ConnectionAction::FinishMonitoring,
                 NodeHandle::InputV1(_) => unreachable!(),
                 NodeHandle::OutputV1(_) => unreachable!(),
-                NodeHandle::LeaderboardV1(_) => unreachable!(),
+                NodeHandle::LeaderboardV1(_) => ConnectionAction::FinishLeaderboard,
                 NodeHandle::RegistrationV1(_) => {
                     ConnectionAction::RegistrationV1(ConnectionActionRegistration::Open)
                 }
@@ -116,6 +119,8 @@ fn connection_action_update(
 enum ConnectionAction {
     MatchV1(ConnectionActionMatch),
     RegistrationV1(ConnectionActionRegistration),
+    FinishLeaderboard,
+    FinishMonitoring,
 }
 
 impl ConnectionAction {
@@ -139,13 +144,18 @@ enum ConnectionActionRegistration {
     Close,
 }
 
-pub(super) fn try_exec_action(connection: u32, target: NodeHandle, ctx: &ReducerContext) {
+pub(super) fn try_exec_action(
+    connection: u32,
+    target: NodeHandle,
+    ctx: &ReducerContext,
+    cutoff: spacetimedb::Timestamp,
+) -> Result<(), String> {
     let action = ctx
         .db
         .tab_connection_action()
         .connection_id()
         .find(connection)
-        .unwrap();
+        .ok_or("Missing connection action")?;
     match target {
         NodeHandle::MatchV1(m) => {
             let match_action = action.get_match();
@@ -164,8 +174,13 @@ pub(super) fn try_exec_action(connection: u32, target: NodeHandle, ctx: &Reducer
         }
         NodeHandle::CompetitionV1(_) => unreachable!(),
         NodeHandle::ServerV1(_) => unreachable!(),
+        NodeHandle::MonitoringV1(id) => {
+            ctx.monitoring_begin_finalization(id, cutoff)?;
+        }
         NodeHandle::ScheduleV1(_) => unreachable!(),
-        NodeHandle::LeaderboardV1(_) => unreachable!(),
+        NodeHandle::LeaderboardV1(id) => {
+            ctx.leaderboard_begin_finalization(id, cutoff)?;
+        }
         NodeHandle::RegistrationV1(r) => {
             let registration_action = action.get_registration();
             match registration_action {
@@ -195,12 +210,36 @@ pub(super) fn try_exec_action(connection: u32, target: NodeHandle, ctx: &Reducer
         NodeHandle::InputV1(_) => unreachable!(),
         NodeHandle::OutputV1(_) => unreachable!(),
     }
+    Ok(())
 }
 
 pub(crate) trait ConnectionActionWrite {
+    fn connection_action_insert_finish(
+        &self,
+        competition_id: u32,
+        connection_id: u32,
+        target: NodeHandle,
+    ) -> Result<(), String>;
     fn connection_action_delete(&self, connection_id: u32);
 }
 impl<Db: spacetimedb::CtxDbWrite> ConnectionActionWrite for Db {
+    fn connection_action_insert_finish(
+        &self,
+        competition_id: u32,
+        connection_id: u32,
+        target: NodeHandle,
+    ) -> Result<(), String> {
+        use spacetimedb::Table;
+        self.db()
+            .tab_connection_action()
+            .insert(TabConnectionAction::new(
+                target,
+                competition_id,
+                connection_id,
+            )?);
+        Ok(())
+    }
+
     fn connection_action_delete(&self, connection_id: u32) {
         self.db()
             .tab_connection_action()

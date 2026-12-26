@@ -44,28 +44,7 @@ pub fn post_round_replay(
     Ok(())
 }
 
-/* let (server, base_url, key_id, key_secret) = ctx.try_with_tx(|ctx| {
-    Ok((
-        match ctx.db.tab_raw_server().identity().find(sender) {
-            Some(server) => server,
-            None => return Err("Identity not associated with a server account.".to_string()),
-        },
-        match ctx.db.env().key().find("S3_BASE_URL".to_string()) {
-            Some(var) => var.value,
-            None => return Err("Key of environment variable not found.".to_string()),
-        },
-        match ctx.db.env().key().find("S3_KEY_ID".to_string()) {
-            Some(var) => var.value,
-            None => return Err("Key of environment variable not found.".to_string()),
-        },
-        match ctx.db.env().key().find("S3_KEY_SECRET".to_string()) {
-            Some(var) => var.value,
-            None => return Err("Key of environment variable not found.".to_string()),
-        },
-    ))
-})?;
-
-let object_id = ctx.new_uuid_v7().map_err(|e| e.to_string())?;
+/* let object_id = ctx.new_uuid_v7().map_err(|e| e.to_string())?;
 
 //TODO idk how to authenticate with this.
 let request = Request::builder()

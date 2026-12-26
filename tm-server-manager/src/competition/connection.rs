@@ -5,25 +5,29 @@ use spacetimedb::{
     ProcedureContext, ReducerContext, SpacetimeType, Table, ViewContext, procedure, reducer, view,
 };
 
+use crate::leaderboard::completion::LeaderboardCompletionRead;
 use crate::{
     authorization::Authorization,
     competition::{
         CompetitionPermissionsV1,
         connection::{
             action::{ConnectionActionWrite, try_exec_action},
-            data::{ConnectionData, ConnectionDataRead, ConnectionDataWrite},
+            data::{ConnectionDataRead, ConnectionDataV2, ConnectionDataWrite},
+            start::NodeStartWrite,
         },
         node::{NodeHandle, NodeRead},
     },
     input::InputRead,
-    leaderboard::{LbEntry, LeadearboardRead},
     output::OutputRead,
-    schedule::ScheduleWrite,
-    tm_match::MatchWrite,
+    pipeline::{LbEntry, context::LbContext, error::LbError, shape::LbShape},
 };
 
 pub(super) mod action;
-pub(super) mod data;
+pub(crate) mod data;
+pub(crate) mod start;
+
+#[cfg(test)]
+pub(crate) use data::{legacy_connection_data_count, legacy_connection_data_insert};
 
 #[spacetimedb::table(accessor= tab_connection, vis_private,
     index(accessor=connection_exists,hash(columns=[origin_variant,target_variant,origin_id,target_id])),
@@ -50,7 +54,7 @@ pub struct TabConnection {
 }
 
 impl TabConnection {
-    #[cfg(test)]
+    #[cfg(any(test, all(feature = "benchmark", not(feature = "production"))))]
     pub(crate) fn for_test(origin: NodeHandle, target: NodeHandle, kind: ConnectionKind) -> Self {
         let (origin_variant, origin_id) = origin.split();
         let (target_variant, target_id) = target.split();
@@ -80,6 +84,12 @@ impl TabConnection {
 
     pub(crate) fn is_wait(&self) -> bool {
         self.kind == ConnectionKind::Wait
+    }
+
+    /// A data connection passes its entries on once it is configured.
+    /// Like a leaderboard which gets configured it passes nothing on before, so unfinished steps never reach its target.
+    pub(crate) fn passes_data(&self) -> bool {
+        self.is_data() && self.status != ConnectionStatus::Configuring
     }
 
     pub(crate) fn is_action(&self) -> bool {
@@ -140,7 +150,7 @@ impl ConnectionKind {
 }
 
 #[derive(Debug, SpacetimeType)]
-enum ConnectionError {
+pub(crate) enum ConnectionError {
     NoParallel,
     SelfCycle,
     Cycle(NodeHandle),
@@ -154,11 +164,14 @@ enum ConnectionError {
     InvalidOriginNode,
 
     InvalidKind,
+
+    /// The steps after the target do not work with what it gets anymore.
+    Steps(String),
 }
 
 /// Since we need to check either way if the two thing have the same parent we can omit specifing the competition manually.
 #[procedure]
-fn connection_create(
+pub(crate) fn connection_create(
     ctx: &mut ProcedureContext,
     origin: NodeHandle,
     target: NodeHandle,
@@ -181,6 +194,14 @@ fn connection_create(
         }
 
         let parent = origin_parent;
+        ctx.leaderboard_ensure_editable(target)
+            .map_err(ConnectionError::InternalError)?;
+        if kind.is_action() {
+            ctx.auth_builder(parent)
+                .permission(finish_permission(target))
+                .authorize()
+                .map_err(|_| ConnectionError::Unauthorized)?;
+        }
 
         ConnectionCombination {
             origin,
@@ -293,14 +314,16 @@ fn connection_create(
         match connection.kind {
             ConnectionKind::Wait => (),
             ConnectionKind::Data => {
-                ctx.connection_data_insert(ConnectionData::new(
+                ctx.connection_data_insert(ConnectionDataV2::new(
                     connection.id,
                     connection.parent_id,
                 ))
                 .map_err(|e| ConnectionError::InternalError(e.to_string()))?;
+                // It passes nothing on until it gets configured, which checks the target.
             }
             ConnectionKind::Action => {
-                todo!()
+                ctx.connection_action_insert_finish(parent, connection.id, target)
+                    .map_err(ConnectionError::InternalError)?;
             }
         }
 
@@ -309,8 +332,11 @@ fn connection_create(
 }
 
 #[reducer]
-fn connection_configured(ctx: &ReducerContext, connection_id: u32) -> Result<(), String> {
-    let Some(mut connection) = ctx.db.tab_connection().id().find(connection_id) else {
+pub(crate) fn connection_configured(
+    ctx: &ReducerContext,
+    connection_id: u32,
+) -> Result<(), String> {
+    let Some(connection) = ctx.db.tab_connection().id().find(connection_id) else {
         return Err("Connection not found.".into());
     };
 
@@ -318,19 +344,51 @@ fn connection_configured(ctx: &ReducerContext, connection_id: u32) -> Result<(),
         .permission(CompetitionPermissionsV1::CONNECTION_CONFIGURED)
         .authorize()?;
 
+    connection_configure(ctx, connection)
+}
+
+/// Configures the connection once its steps work with what its origin outputs and its target with what it passes on.
+fn connection_configure(ctx: &ReducerContext, mut connection: TabConnection) -> Result<(), String> {
     if connection.status != ConnectionStatus::Configuring {
         return Err("Wrong status to configure".into());
     }
 
+    ctx.leaderboard_ensure_editable(connection.target())?;
+    if connection.is_action() {
+        ctx.auth_builder(connection.parent_id)
+            .permission(finish_permission(connection.target()))
+            .authorize()?;
+        if ctx.node_is_finished(connection.origin()) {
+            return Err("Connect a schedule before it fires".into());
+        }
+        if connection.target().is_leaderboard()
+            && ctx
+                .leaderboard_manual_finished(connection.target().id())
+                .is_none()
+        {
+            return Err("Enable manual leaderboard completion first".into());
+        }
+    }
+    if connection.is_data() {
+        let Some(data) = ctx.connection_data_find(connection.id) else {
+            return Err("Connection data could not be found.".into());
+        };
+        let origin = connection.origin();
+        data.check(origin, ctx.node_output_shape(origin)?)?;
+    }
+
     connection.status = ConnectionStatus::Configured;
+    ctx.db.tab_connection().id().update(connection);
+
+    // From now on the target gets what it passes on, so the steps after it have to work with that.
+    // A failure rolls the transaction back, so the connection keeps getting configured.
+    ctx.node_check_target(connection.target())?;
 
     // The origin could have finished already, then nothing would resolve the connection anymore.
     if ctx.node_is_finished(connection.origin()) {
         connection.resolve();
         ctx.db.tab_connection().id().update(connection);
         advance(ctx, CompetitionConnection::from(connection));
-    } else {
-        ctx.db.tab_connection().id().update(connection);
     }
 
     Ok(())
@@ -347,6 +405,7 @@ fn connection_unconfigure(ctx: &ReducerContext, connection_id: u32) -> Result<()
         .permission(CompetitionPermissionsV1::CONNECTION_CONFIGURED)
         .authorize()?;
 
+    ctx.leaderboard_ensure_editable(connection.target())?;
     // A resolved connection already passed everything on.
     if connection.status != ConnectionStatus::Configured {
         return Err(
@@ -356,6 +415,9 @@ fn connection_unconfigure(ctx: &ReducerContext, connection_id: u32) -> Result<()
 
     connection.status = ConnectionStatus::Configuring;
     ctx.db.tab_connection().id().update(connection);
+
+    // The target does not get what it passes on anymore.
+    ctx.node_check_target(connection.target())?;
 
     Ok(())
 }
@@ -408,36 +470,37 @@ pub(crate) fn internal_graph_resolution_node_finished(
     ctx: &ReducerContext,
     trigger: NodeHandle,
 ) -> Result<(), String> {
-    // Get the outgoing connections from the node that just finished (trigger).
-    let affected_connections = ctx
-        .db
-        .tab_connection()
-        .targets_of()
-        .filter(trigger.split())
-        .map(|mut c| {
-            c.resolve();
-            ctx.db.tab_connection().id().update(c);
-            CompetitionConnection::from(c)
-        });
+    resolve_at(ctx, trigger, ctx.timestamp)
+}
 
-    for affected_connection in affected_connections {
-        advance(ctx, affected_connection);
+pub(crate) fn resolve_at(
+    ctx: &ReducerContext,
+    trigger: NodeHandle,
+    cutoff: spacetimedb::Timestamp,
+) -> Result<(), String> {
+    let mut connections: Vec<_> = ctx
+        .connection_targets_of(trigger)
+        .filter(|c| c.status == ConnectionStatus::Configured)
+        .collect();
+    // A failed deadline must not release waiters. Successful actions stay resolved
+    // so a retry only runs the remaining actions, with the original cutoff.
+    connections.sort_by_key(|c| (!c.is_action(), c.id));
+    for mut connection in connections {
+        if connection.is_action() {
+            try_exec_action(connection.id, connection.target(), ctx, cutoff)
+                .map_err(|error| format!("Connection {}: {error}", connection.id))?;
+        }
+        connection.resolve();
+        ctx.db.tab_connection().id().update(connection);
+        if !connection.is_action() {
+            advance(ctx, CompetitionConnection::from(connection));
+        }
     }
-
     Ok(())
 }
 
 /// Lets the target of a resolved connection advance once it does not wait for anything else anymore.
 fn advance(ctx: &ReducerContext, affected_connection: CompetitionConnection) {
-    // If that connection is a action connection it cannot be the last missing connection
-    // because it is not counted in the first place so we can safely skip it.
-    if affected_connection.is_action() {
-        try_exec_action(affected_connection.id, affected_connection.target, ctx);
-
-        // Action connections dont influence anything else.
-        return;
-    }
-
     let pending_connections = ctx
         .db
         .tab_connection()
@@ -453,7 +516,8 @@ fn advance(ctx: &ReducerContext, affected_connection: CompetitionConnection) {
         log::warn!("The node can be started now.");
 
         let result = match affected_connection.target {
-            NodeHandle::MatchV1(match_id) => ctx.match_set_preparation(match_id),
+            // A node which cannot start is kept and tried again once a server becomes available.
+            node @ NodeHandle::MatchV1(_) => ctx.node_start(node),
             NodeHandle::CompetitionV1(c) => {
                 let inputs = ctx.inputs_in_parent(c);
 
@@ -470,8 +534,8 @@ fn advance(ctx: &ReducerContext, affected_connection: CompetitionConnection) {
 
                 Ok(())
             }
-            NodeHandle::ScheduleV1(s) => ctx.schedule_start_relative(s, ctx.timestamp),
-            NodeHandle::ServerV1(_) => unreachable!(),
+            node @ NodeHandle::ScheduleV1(_) => ctx.node_start(node),
+            NodeHandle::ServerV1(_) | NodeHandle::MonitoringV1(_) => unreachable!(),
             NodeHandle::RegistrationV1(_) => unreachable!(),
             NodeHandle::InputV1(n) => {
                 internal_graph_resolution_node_finished(ctx, NodeHandle::InputV1(n))
@@ -490,11 +554,8 @@ fn advance(ctx: &ReducerContext, affected_connection: CompetitionConnection) {
                 )
             }
             NodeHandle::LeaderboardV1(n) => {
-                // We can pass this through since the leadearboard has no state by itself.
-                // This means that if matches dpeend on it they will be triggered and if its
-                // a lead leadearboard where nothing is connected to it will just trigger nothing.
-                // While it still gets configured it outputs nothing, configuring it lets it finish.
-                if ctx.leaderboard_find(n).is_ok_and(|l| l.is_configured()) {
+                // Explicit completion releases dependents when its result is published.
+                if ctx.node_is_finished(NodeHandle::LeaderboardV1(n)) {
                     internal_graph_resolution_node_finished(ctx, NodeHandle::LeaderboardV1(n))
                 } else {
                     Ok(())
@@ -503,8 +564,6 @@ fn advance(ctx: &ReducerContext, affected_connection: CompetitionConnection) {
         };
 
         if let Err(error) = result {
-            //TODO maybe add a table for node problems?
-            // maybe there also should be a intended to progress state in the nodes.
             log::error!(
                 "Implicit Flow: Node should have been ready but action failed. Error: {error}"
             )
@@ -524,11 +583,12 @@ pub(crate) trait ConnectionRead {
 
     //fn connection_receive_leaderboard(&self, connection: TabConnection) -> Vec<PermittedPlayer>;
 
-    fn connection_resolve_leaderboard(
+    /// What the connection would pass on, its steps are checked against the input on the way.
+    fn connection_shape(
         &self,
         connection: TabConnection,
-        data: Vec<LbEntry>,
-    ) -> Vec<LbEntry>;
+        input: LbShape,
+    ) -> Result<LbShape, LbError>;
 
     /// The connections inside of a competition.
     fn connections_in_competition(
@@ -540,23 +600,37 @@ pub(crate) trait ConnectionRead {
     /// The connections which have the node as their origin.
     fn connection_targets_of(&self, node: NodeHandle) -> impl Iterator<Item = TabConnection>;
 }
+/// The steps of a data connection, any other connection has none.
+fn data_of(
+    ctx: &impl spacetimedb::CtxDbRead,
+    connection: &TabConnection,
+) -> Result<ConnectionDataV2, LbError> {
+    if !connection.is_data() {
+        return Err(LbError::new(format!(
+            "Connection {} is not a data connection.",
+            connection.id
+        )));
+    }
+    ctx.connection_data_find(connection.id)
+        .ok_or_else(|| LbError::new(format!("Data connection {} has no data.", connection.id)))
+}
+
+/// The entries the data connection passes on from `data`, the output of its origin.
+pub(crate) fn connection_resolve_leaderboard(
+    cx: &LbContext,
+    connection: TabConnection,
+    data: Vec<LbEntry>,
+) -> Result<Vec<LbEntry>, LbError> {
+    data_of(cx, &connection)?.evaluate(&cx.at(connection.origin()), data)
+}
+
 impl<Db: spacetimedb::CtxDbRead> ConnectionRead for Db {
-    fn connection_resolve_leaderboard(
+    fn connection_shape(
         &self,
         connection: TabConnection,
-        data: Vec<LbEntry>,
-    ) -> Vec<LbEntry> {
-        // Prevent the method from misuse because it is impossible to form a lb from a non data connection.
-        if !connection.is_data() {
-            log::error!("Wanted to filter a connection but it was not a data connection.");
-            return Vec::new();
-        }
-
-        let rules = self.connection_data_find(connection.id).unwrap();
-
-        //let players = self.node_resolve_input_data(connection.origin());
-
-        rules.apply_filter(data, self)
+        input: LbShape,
+    ) -> Result<LbShape, LbError> {
+        data_of(self, &connection)?.check(connection.origin(), input)
     }
 
     fn connections_in_competition(
@@ -677,6 +751,13 @@ impl<Db: spacetimedb::CtxDbWrite> ConnectionWrite for Db {
 // -> as target: not allowed.
 // Leadarboard: TODO
 
+fn finish_permission(target: NodeHandle) -> CompetitionPermissionsV1 {
+    match target {
+        NodeHandle::MonitoringV1(_) => CompetitionPermissionsV1::MONITORING_RUN,
+        _ => CompetitionPermissionsV1::LEADERBOARD_FINISH,
+    }
+}
+
 struct ConnectionCombination {
     origin: NodeHandle,
     target: NodeHandle,
@@ -689,7 +770,8 @@ impl ConnectionCombination {
         let target = self.target;
         let kind = self.kind;
 
-        if target.is_input() {
+        if target.is_input() || (matches!(target, NodeHandle::MonitoringV1(_)) && !kind.is_action())
+        {
             return Err(ConnectionError::InvalidTargetNode);
         }
         if origin.is_output() {
@@ -702,7 +784,10 @@ impl ConnectionCombination {
             return Err("Cannot have a schedule with data connection".into());
         } */
 
-        if kind.is_action() {
+        if kind.is_action()
+            && !(origin.is_schedule()
+                && (target.is_leaderboard() || matches!(target, NodeHandle::MonitoringV1(_))))
+        {
             return Err(ConnectionError::InvalidKind);
         }
 
@@ -733,10 +818,28 @@ fn connection_delete(ctx: &ReducerContext, id: u32) -> Result<(), String> {
         .permission(CompetitionPermissionsV1::CONNECTION_DELETE)
         .authorize()?;
 
+    ctx.leaderboard_ensure_editable(connection.target())?;
     if connection.status == ConnectionStatus::Resolved {
         return Err(String::new());
     }
     ctx.connection_delete(id)
+}
+
+/// Inserts a configured data connection with the slot, returns its id.
+#[cfg(test)]
+pub(crate) fn data_connection_for_test(
+    ctx: &ReducerContext,
+    origin: NodeHandle,
+    target: NodeHandle,
+    slot: u16,
+) -> Result<u32, String> {
+    let connection = ctx.connection_insert(TabConnection::for_test(
+        origin,
+        target,
+        ConnectionKind::Data,
+    ))?;
+    ctx.connection_data_insert(ConnectionDataV2::new(connection.id, 1).with_slot(slot))?;
+    Ok(connection.id)
 }
 
 #[cfg(test)]
@@ -744,10 +847,110 @@ mod tests {
     use spacetimedb::test_utils::TestAuth;
 
     use super::*;
-    use crate::{competition::node::NodeRead, leaderboard::test_util::test_context};
+    use crate::{
+        competition::{
+            connection::data::{ConnectionDataV2, ConnectionDataWrite},
+            node::NodeRead,
+        },
+        leaderboard::test_util::configured_leaderboard,
+        pipeline::{
+            LbKey, LbSettingsV3,
+            shape::LbOrigins,
+            steps::select::{LbSelectPlaces, LbSelectSettings},
+            test_util::test_context,
+        },
+        tm_match::leaderboard::{MatchLeaderboardWrite, MatchRoundPlayer},
+    };
 
     fn connect(origin: NodeHandle, target: NodeHandle, kind: ConnectionKind) -> TabConnection {
         TabConnection::for_test(origin, target, kind)
+    }
+
+    #[test]
+    fn a_node_gets_the_entries_of_all_its_data_connections() {
+        let test = test_context(&[]);
+        let leaderboard = NodeHandle::LeaderboardV1(3);
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            for origin in [NodeHandle::MatchV1(1), NodeHandle::MatchV1(2)] {
+                let connection =
+                    ctx.connection_insert(connect(origin, leaderboard, ConnectionKind::Data))?;
+                ctx.connection_data_insert(ConnectionDataV2::new(connection.id, 1))?;
+            }
+            // Only data connections pass entries on.
+            ctx.connection_insert(connect(
+                NodeHandle::RegistrationV1(1),
+                leaderboard,
+                ConnectionKind::Wait,
+            ))?;
+            Ok::<_, String>(())
+        })
+        .unwrap();
+
+        let shape = test
+            .anonymous_view_context()
+            .node_input_shape(leaderboard)
+            .unwrap();
+
+        assert_eq!(shape.origins, LbOrigins::Many);
+        assert!(shape.rounds && !shape.standings);
+    }
+
+    /// Two matches go into leaderboard 1, which goes into leaderboard 2 selecting the first places.
+    fn configured_after_a_leaderboard(scope: Vec<LbKey>) -> spacetimedb::test_utils::TestContext {
+        let test = test_context(&[]);
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            configured_leaderboard(ctx, 1, Vec::new());
+            configured_leaderboard(
+                ctx,
+                2,
+                vec![
+                    LbSettingsV3::Match,
+                    LbSettingsV3::Select(LbSelectSettings {
+                        scope: scope.clone(),
+                        places: LbSelectPlaces::FirstN(1),
+                    }),
+                ],
+            );
+            for (origin, target) in [
+                (NodeHandle::MatchV1(1), NodeHandle::LeaderboardV1(1)),
+                (NodeHandle::MatchV1(2), NodeHandle::LeaderboardV1(1)),
+                (NodeHandle::LeaderboardV1(1), NodeHandle::LeaderboardV1(2)),
+            ] {
+                let connection =
+                    ctx.connection_insert(connect(origin, target, ConnectionKind::Data))?;
+                ctx.connection_data_insert(ConnectionDataV2::new(connection.id, 1))?;
+            }
+            Ok::<_, String>(())
+        })
+        .unwrap();
+        test
+    }
+
+    #[test]
+    fn steps_saved_while_a_leaderboard_before_them_got_configured_are_checked_again() {
+        // Leaderboard 2 was checked while leaderboard 1 still output nothing, now it gets the rounds of two matches.
+        let test = configured_after_a_leaderboard(Vec::new());
+
+        let error = test
+            .anonymous_view_context()
+            .node_check_dependents(NodeHandle::LeaderboardV1(1))
+            .unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            "LeaderboardV1(2) step 2: Places only exist in a single leaderboard, merge the entries or select per origin."
+        );
+    }
+
+    #[test]
+    fn steps_which_still_work_with_what_they_get_now_pass_the_check_again() {
+        let test = configured_after_a_leaderboard(vec![LbKey::Origin]);
+
+        let checked = test
+            .anonymous_view_context()
+            .node_check_dependents(NodeHandle::LeaderboardV1(1));
+
+        assert!(checked.is_ok());
     }
 
     #[test]
@@ -821,5 +1024,136 @@ mod tests {
         let dependents = test.anonymous_view_context().node_dependents(origin);
 
         assert_eq!(dependents, vec![NodeHandle::MatchV1(2)]);
+    }
+
+    fn select_first() -> LbSettingsV3 {
+        LbSettingsV3::Select(LbSelectSettings {
+            scope: Vec::new(),
+            places: LbSelectPlaces::FirstN(1),
+        })
+    }
+
+    /// Matches 1 and 2 go into leaderboard 1, which goes into leaderboard 2 through a connection still getting configured.
+    /// Its steps were saved while leaderboard 1 got configured and output nothing, returns its id.
+    fn half_configured(
+        connection_steps: Vec<LbSettingsV3>,
+        target_steps: Vec<LbSettingsV3>,
+    ) -> (spacetimedb::test_utils::TestContext, u32) {
+        let test = test_context(&[
+            (1, tm_server_types::config::TmMode::Rounds),
+            (2, tm_server_types::config::TmMode::Rounds),
+        ]);
+        let id = test
+            .with_reducer_tx(TestAuth::internal(), |ctx| {
+                configured_leaderboard(ctx, 1, Vec::new());
+                configured_leaderboard(ctx, 2, target_steps.clone());
+                for match_id in [1, 2] {
+                    ctx.match_round_player_insert(MatchRoundPlayer::for_test(
+                        match_id,
+                        match_id * 10,
+                        1,
+                        5,
+                    ))?;
+                    data_connection_for_test(
+                        ctx,
+                        NodeHandle::MatchV1(match_id),
+                        NodeHandle::LeaderboardV1(1),
+                        0,
+                    )?;
+                }
+                let mut connection = connect(
+                    NodeHandle::LeaderboardV1(1),
+                    NodeHandle::LeaderboardV1(2),
+                    ConnectionKind::Data,
+                );
+                connection.status = ConnectionStatus::Configuring;
+                let connection = ctx.connection_insert(connection)?;
+                ctx.connection_data_insert(
+                    ConnectionDataV2::new(connection.id, 1).with_settings(connection_steps.clone()),
+                )?;
+                Ok::<_, String>(connection.id)
+            })
+            .unwrap();
+        (test, id)
+    }
+
+    fn configure(test: &spacetimedb::test_utils::TestContext, id: u32) -> Result<(), String> {
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            let connection = ctx.db.tab_connection().id().find(id).unwrap();
+            connection_configure(ctx, connection)
+        })
+    }
+
+    fn status(test: &spacetimedb::test_utils::TestContext, id: u32) -> ConnectionStatus {
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            Ok::<_, String>(ctx.db.tab_connection().id().find(id).unwrap().status)
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn a_connection_still_getting_configured_does_not_block_the_nodes_around_it() {
+        // Places without a match step do not work with the rounds leaderboard 1 outputs now.
+        let (test, _) = half_configured(vec![select_first()], Vec::new());
+        let cx = test.anonymous_view_context();
+
+        // This is what configuring leaderboard 1 checks.
+        assert!(
+            cx.node_check_dependents(NodeHandle::LeaderboardV1(1))
+                .is_ok()
+        );
+        assert!(
+            cx.node_input_shape(NodeHandle::LeaderboardV1(2))
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn configuring_a_connection_with_broken_steps_names_the_connection() {
+        let (test, id) = half_configured(vec![select_first()], Vec::new());
+
+        let error = configure(&test, id).unwrap_err();
+
+        assert_eq!(
+            error,
+            format!(
+                "Connection {id} step 1: Places only exist in standings, add a match or merge step first."
+            )
+        );
+        assert_eq!(status(&test, id), ConnectionStatus::Configuring);
+    }
+
+    #[test]
+    fn configuring_a_connection_checks_the_steps_after_it() {
+        // The connection passes the rounds of two matches on, leaderboard 2 selects places of a single one.
+        let (test, id) = half_configured(Vec::new(), vec![LbSettingsV3::Match, select_first()]);
+
+        let error = configure(&test, id).unwrap_err();
+
+        assert_eq!(
+            error,
+            "LeaderboardV1(2) step 2: Places only exist in a single leaderboard, merge the entries or select per origin."
+        );
+        assert_eq!(status(&test, id), ConnectionStatus::Configuring);
+    }
+
+    #[test]
+    fn the_target_gets_the_entries_once_the_connection_is_configured() {
+        let (test, id) = half_configured(Vec::new(), Vec::new());
+        let users = |test: &spacetimedb::test_utils::TestContext| -> Vec<u32> {
+            test.anonymous_view_context()
+                .node_resolve_output_data(NodeHandle::LeaderboardV1(2))
+                .unwrap()
+                .iter()
+                .map(|e| e.user_id)
+                .collect()
+        };
+
+        assert!(users(&test).is_empty());
+        configure(&test, id).unwrap();
+
+        assert_eq!(users(&test), vec![10, 20]);
+        assert_eq!(status(&test, id), ConnectionStatus::Configured);
     }
 }

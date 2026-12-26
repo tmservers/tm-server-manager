@@ -70,6 +70,23 @@ impl CompetitionPermissionsV1 {
 
     pub const SHARED_CONFIG: CompetitionPermissionsV1 = CompetitionPermissionsV1(1 << 45);
 
+    pub const MATCH_RESEED: CompetitionPermissionsV1 = CompetitionPermissionsV1(1 << 46);
+
+    /// Changing the scripts of leaderboard steps, on top of the permission to change the steps.
+    pub const SCRIPT_EDIT: CompetitionPermissionsV1 = CompetitionPermissionsV1(1 << 47);
+
+    /// Writing the manialinks of the competition, which run on the machines of the players.
+    pub const MANIALINK_EDIT: CompetitionPermissionsV1 = CompetitionPermissionsV1(1 << 48);
+
+    /// Writing values the manialinks of the matches show.
+    pub const MATCH_UI_WRITE: CompetitionPermissionsV1 = CompetitionPermissionsV1(1 << 49);
+
+    pub const NADEO_ACCOUNT_MANAGE: Self = Self(1 << 50);
+    pub const MONITORING_CREATE: Self = Self(1 << 51);
+    pub const MONITORING_CONFIGURE: Self = Self(1 << 52);
+    pub const MONITORING_RUN: Self = Self(1 << 53);
+    pub const LEADERBOARD_FINISH: Self = Self(1 << 54);
+
     pub(crate) fn has(self, perm: Self) -> bool {
         self.bypass() || (perm & !self) == CompetitionPermissionsV1::NONE
     }
