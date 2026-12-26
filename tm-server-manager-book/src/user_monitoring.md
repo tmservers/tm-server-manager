@@ -61,7 +61,7 @@ Give every database its own bucket. The file names contain the map and player ID
 
 The file of an archived ghost is `ghosts/<id>.Ghost.Gbx` in the bucket. Clients put the public address of the bucket in front of it.
 
-Match a ghost to its record by `user_id`, `time` and `timestamp`. A ghost is `Queued`, `Archived`, `Superseded` if the player improved before the download, `Secret` if the author of the map hides its fastest records, or `Failed` with a reason after eight attempts. `monitoring_scan_now` tries failed ghosts again.
+Match a ghost to its record by `user_id`, `time` and `timestamp`. A ghost is `Queued`, `Archived`, `Superseded` if the player improved before the download, `Secret` if the author of the map hides its fastest records, or `Failed` with a reason after eight attempts. `monitoring_scan_now` tries failed ghosts again. While a ghost is still queued, the owner of the database finds the reason of its last failed attempt in `tab_ghost_job` and in the module logs.
 
 ## Deadlines and limitations
 

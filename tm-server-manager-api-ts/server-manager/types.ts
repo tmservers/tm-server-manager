@@ -769,6 +769,7 @@ export const GhostJobV1 = __t.object("GhostJobV1", {
   ghostId: __t.uuid(),
   due: __t.timestamp(),
   attempts: __t.u32(),
+  error: __t.option(__t.string()),
 });
 export type GhostJobV1 = __Infer<typeof GhostJobV1>;
 

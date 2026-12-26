@@ -18,6 +18,10 @@ struct Remote {
     board: Vec<(u32, u32, i64)>,
     /// Times the record lookup reports instead of the ones on the board.
     lookup: Vec<(u32, u32)>,
+    lookup_status: Option<u16>,
+    /// The access tokens of the account expired.
+    expired: bool,
+    core_refresh_status: Option<u16>,
     download_status: Option<u16>,
     upload_status: Option<u16>,
     clones: bool,
@@ -91,6 +95,20 @@ impl Archive {
         ghosts
     }
 
+    /// How often the queued ghosts were tried and why it failed.
+    fn attempts(&self) -> Vec<(u32, Option<String>)> {
+        self.world.as_owner(|ctx| {
+            let jobs = ctx.db.tab_ghost_job();
+            Ok(jobs.iter().map(|j| (j.attempts, j.error)).collect())
+        })
+    }
+
+    fn pages(&self) -> usize {
+        let remote = self.remote.borrow();
+        let pages = remote.requests.iter().filter(|r| r.contains("/top?"));
+        pages.count()
+    }
+
     fn states(&self) -> Vec<(u32, &'static str)> {
         self.ghosts()
             .into_iter()
@@ -113,6 +131,15 @@ impl Remote {
         let url = req.uri().to_string();
         self.requests.push(format!("{} {url}", req.method()));
         let mut status = 200;
+        let token = req.headers().get("authorization");
+        let token = token.map_or("", |t| t.to_str().unwrap()).to_owned();
+        if url.contains("nadeo")
+            && !url.contains("/authentication/")
+            && self.expired
+            && !token.contains("fresh")
+        {
+            return Response::builder().status(401).body(Body::empty()).unwrap();
+        }
         let body = if url.contains("/top?onlyWorld=true") {
             let top: Vec<_> = self
                 .board
@@ -137,8 +164,15 @@ impl Remote {
                 player(1)
             )
             .into_bytes()
+        } else if url.contains("/token/refresh") {
+            let audience = req.into_body().into_string_lossy();
+            if audience.contains("NadeoServices") {
+                status = self.core_refresh_status.unwrap_or(200);
+            }
+            br#"{"accessToken":"fresh","refreshToken":"fresh"}"#.to_vec()
         } else if url.contains("/v2/mapRecords/by-account/") {
             assert!(url.contains(NADEO_MAP));
+            status = self.lookup_status.unwrap_or(200);
             let (p, time, _) = *self
                 .board
                 .iter()
@@ -170,7 +204,7 @@ impl Remote {
                 .to_owned();
             self.uploads
                 .push((url, name, req.into_body().into_bytes().to_vec()));
-            vec![]
+            b"<Error><Code>AccessDenied</Code></Error>".to_vec()
         };
         Response::builder()
             .status(status)
@@ -288,6 +322,64 @@ fn maps_with_clones_ask_for_their_own_mode() {
 }
 
 #[test]
+fn a_dead_core_login_stops_neither_the_scans_nor_the_other_ghosts() {
+    let archive = Archive::new(&[(1, 100, 10), (2, 200, 20), (3, 300, 20)]);
+    archive.remote.borrow_mut().expired = true;
+    archive.remote.borrow_mut().core_refresh_status = Some(401);
+    archive.run(20);
+    let reason = Some("Map lookup: Nadeo authentication required".into());
+    assert_eq!(archive.attempts(), vec![(1, reason); 3]);
+    let pages = archive.pages();
+    archive.scan_now();
+    archive.run(10);
+    assert_eq!(archive.pages(), pages + 1);
+}
+
+#[test]
+fn a_scan_that_renews_its_login_keeps_the_core_login_alive() {
+    let archive = Archive::new(&[]);
+    archive.remote.borrow_mut().expired = true;
+    archive.run(1);
+    let refreshed = |r: &&String| r.contains("token/refresh");
+    let refreshes = archive
+        .remote
+        .borrow()
+        .requests
+        .iter()
+        .filter(refreshed)
+        .count();
+    assert_eq!(refreshes, 2);
+    // A ghost found later uses the renewed core login without another refresh.
+    archive.remote.borrow_mut().board = vec![(1, 100, 10)];
+    archive.remote.borrow_mut().core_refresh_status = Some(401);
+    archive.scan_now();
+    archive.run(20);
+    assert_eq!(archive.states(), [(100, "archived")]);
+}
+
+#[test]
+fn a_refused_lookup_tells_the_reason_and_tries_again() {
+    let archive = Archive::new(&[(1, 100, 10)]);
+    archive.remote.borrow_mut().lookup_status = Some(403);
+    archive.run(20);
+    let reason = Some("Record lookup: Refused by Nadeo".into());
+    assert_eq!(archive.attempts(), [(1, reason)]);
+    archive.remote.borrow_mut().lookup_status = None;
+    archive.run(80);
+    assert_eq!(archive.states(), [(100, "archived")]);
+}
+
+#[test]
+fn the_address_cloudflare_shows_works_as_the_endpoint() {
+    let archive = Archive::new(&[(1, 100, 10)]);
+    let shown = "https://account.r2.example/bucket";
+    archive.world.test.set_env("S3_ENDPOINT", shown).unwrap();
+    archive.run(20);
+    let file = format!("{shown}/ghosts/{}.Ghost.Gbx", archive.ghosts()[0].id);
+    assert_eq!(archive.remote.borrow().uploads[0].0, file);
+}
+
+#[test]
 fn a_refused_download_retries_without_blaming_the_account() {
     let archive = Archive::new(&[(1, 100, 10)]);
     archive.remote.borrow_mut().download_status = Some(403);
@@ -310,6 +402,8 @@ fn a_failed_upload_gives_up_in_the_end_and_a_manual_scan_tries_again() {
     archive.remote.borrow_mut().upload_status = Some(500);
     archive.run(20);
     assert_eq!(archive.states(), [(100, "queued")]);
+    let reason = Some("Upload: HTTP 500 AccessDenied".into());
+    assert_eq!(archive.attempts(), [(1, reason)]);
     for _ in 0..MAX_ATTEMPTS {
         archive
             .world

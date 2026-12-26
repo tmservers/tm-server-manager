@@ -277,7 +277,7 @@ impl<Db: CtxDbWrite + spacetimedb::CtxWithTimestamp> MapScanUpdate for Db {
                 page.failures = page.failures.saturating_add(1);
                 page.error = Some(err.to_string());
                 let delay = match err {
-                    Failure::Auth => 3600,
+                    Failure::Auth | Failure::Refused => 3600,
                     Failure::Rate(s) => (*s).clamp(1, 86400),
                     _ => 1 << page.failures.min(8),
                 };
