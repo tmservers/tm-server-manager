@@ -10,6 +10,7 @@ pub struct GhostJobV1 {
     pub ghost_id: __sdk::Uuid,
     pub due: __sdk::Timestamp,
     pub attempts: u32,
+    pub error: Option<String>,
 }
 
 impl __sdk::InModule for GhostJobV1 {
@@ -23,6 +24,7 @@ pub struct GhostJobV1Cols {
     pub ghost_id: __sdk::__query_builder::Col<GhostJobV1, __sdk::Uuid>,
     pub due: __sdk::__query_builder::Col<GhostJobV1, __sdk::Timestamp>,
     pub attempts: __sdk::__query_builder::Col<GhostJobV1, u32>,
+    pub error: __sdk::__query_builder::Col<GhostJobV1, Option<String>>,
 }
 
 impl __sdk::__query_builder::HasCols for GhostJobV1 {
@@ -32,6 +34,7 @@ impl __sdk::__query_builder::HasCols for GhostJobV1 {
             ghost_id: __sdk::__query_builder::Col::new(table_name, "ghost_id"),
             due: __sdk::__query_builder::Col::new(table_name, "due"),
             attempts: __sdk::__query_builder::Col::new(table_name, "attempts"),
+            error: __sdk::__query_builder::Col::new(table_name, "error"),
         }
     }
 }

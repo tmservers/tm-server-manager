@@ -215,7 +215,7 @@ fn run(ctx: &mut ProcedureContext) {
                 Err(error) => {
                     log::warn!("Display name lookup failed: {error}");
                     let delay = match error {
-                        Failure::Auth => {
+                        Failure::Auth | Failure::Refused => {
                             worker.token.clear();
                             60
                         }

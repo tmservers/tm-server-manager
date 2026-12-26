@@ -39,9 +39,16 @@ impl Bucket {
     /// None until every value is set, which keeps the archive off.
     pub(super) fn configured(ctx: &ReducerContext) -> Option<Self> {
         let set = |value: Option<String>| value.filter(|v| !v.is_empty());
+        let name = set(ctx.env.S3_BUCKET())?;
+        let endpoint = set(ctx.env.S3_ENDPOINT())?;
+        let endpoint = endpoint.trim_end_matches('/');
         Some(Self {
-            endpoint: set(ctx.env.S3_ENDPOINT())?.trim_end_matches('/').into(),
-            name: set(ctx.env.S3_BUCKET())?,
+            // Cloudflare shows the address with the bucket at the end.
+            endpoint: endpoint
+                .strip_suffix(&format!("/{name}"))
+                .unwrap_or(endpoint)
+                .into(),
+            name,
             region: set(ctx.env.S3_REGION()).unwrap_or_else(|| "auto".into()),
             access_key: set(ctx.env.S3_ACCESS_KEY())?,
             secret_key: set(ctx.env.S3_SECRET_KEY())?,
@@ -115,10 +122,18 @@ impl Bucket {
         let response = ctx
             .http
             .send(request)
-            .map_err(|_| Failure::Other("Ghost storage unreachable".into()))?;
+            .map_err(|e| Failure::Other(e.to_string()))?;
         match response.status().as_u16() {
             200..=299 => Ok(()),
-            code => Err(Failure::Other(format!("Ghost storage HTTP {code}"))),
+            code => {
+                // Like `<Code>SignatureDoesNotMatch</Code>`, the rest of the body is not needed.
+                let body = response.into_body().into_string_lossy();
+                let reason = body
+                    .split_once("<Code>")
+                    .and_then(|(_, rest)| rest.split_once("</Code>"))
+                    .map_or("", |(reason, _)| reason);
+                Err(Failure::Other(format!("HTTP {code} {reason}")))
+            }
         }
     }
 }

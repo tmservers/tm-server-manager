@@ -63,6 +63,9 @@ struct GhostJobV1 {
     #[index(btree)]
     due: Timestamp,
     attempts: u32,
+    /// Why the last attempt failed.
+    #[default(None::<String>)]
+    error: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, SpacetimeType)]
@@ -140,6 +143,7 @@ fn enqueue(ctx: &ReducerContext, ghost_id: Uuid) {
         ghost_id,
         due: ctx.timestamp,
         attempts: 0,
+        error: None,
     });
 }
 
@@ -200,6 +204,8 @@ pub(super) struct GhostClaim {
     map: Option<MapNadeoV1>,
     file_name: String,
     now: Timestamp,
+    /// What the transfer is doing, to tell where it failed.
+    step: &'static str,
 }
 
 /// Trackmania writes styles as `$` and one character or a color of three hex digits.
@@ -303,6 +309,7 @@ pub(super) fn claim(ctx: &ReducerContext) -> Option<GhostClaim> {
             file_name: file_name(&map.name, &name, ghost.time),
             ghost,
             now,
+            step: "",
         });
     }
     None
@@ -317,6 +324,8 @@ fn fail(ctx: &ReducerContext, mut job: GhostJobV1, mut ghost: MapGhostV1, error:
         ctx.db.tab_map_ghost().id().update(ghost);
         ctx.map_scan_tick_sync();
     } else {
+        log::warn!("Attempt {} of ghost {}: {error}", job.attempts, ghost.id);
+        job.error = Some(error.into());
         let delay = (30u64 << job.attempts).max(min);
         job.due = ctx.timestamp + Duration::from_secs(delay);
         ctx.db.tab_ghost_job().ghost_id().update(job);
@@ -332,6 +341,7 @@ pub(super) fn transfer(
     let map = match &claim.map {
         Some(map) => map.clone(),
         None => {
+            claim.step = "Map lookup";
             let info = claim.account.metadata(ctx, &claim.uid)?;
             let map = MapNadeoV1 {
                 map_id: claim.ghost.map_id,
@@ -359,6 +369,7 @@ pub(super) fn transfer(
             return Ok(GhostState::Failed("Only race maps are archived".into()));
         }
     };
+    claim.step = "Record lookup";
     let PlayerRecord { time, url } =
         claim
             .account
@@ -372,8 +383,10 @@ pub(super) fn transfer(
     if time > claim.ghost.time {
         return Err(Failure::Other("Nadeo reports a slower record".into()));
     }
+    claim.step = "Download";
     let bytes = download(ctx, &url)?;
     let size = bytes.len() as u32;
+    claim.step = "Upload";
     claim.bucket.put(
         ctx,
         claim.now,
@@ -397,10 +410,10 @@ fn download(ctx: &mut ProcedureContext, url: &str) -> Result<Vec<u8>, Failure> {
     let response = ctx
         .http
         .send(request)
-        .map_err(|_| Failure::Other("Ghost download failed".into()))?;
+        .map_err(|e| Failure::Other(e.to_string()))?;
     match response.status().as_u16() {
         200 => {}
-        code => return Err(Failure::Other(format!("Ghost download HTTP {code}"))),
+        code => return Err(Failure::Other(format!("HTTP {code}"))),
     }
     let bytes = response.into_body().into_bytes();
     if !bytes.starts_with(b"GBX") {
@@ -436,12 +449,12 @@ pub(super) fn complete(
             ctx.map_scan_tick_sync();
         }
         Err(error) => {
+            // A login that stopped working is left to the pages, which do not need the same token.
             let wait = match error {
-                Failure::Auth => 3600,
                 Failure::Rate(s) => (*s).clamp(1, 86400),
-                Failure::Other(_) => 0,
+                _ => 0,
             };
-            // Only requests with the token of the account report these.
+            // Only requests with the token of the account report a rate limit.
             if wait != 0
                 && let Some(mut account) = ctx.nadeo_account(claim.account.competition_id)
                 && ctx.nadeo_credentials_current(&claim.account)
@@ -450,7 +463,7 @@ pub(super) fn complete(
                 account.error = Some(error.to_string());
                 ctx.nadeo_account_update(account);
             }
-            fail(ctx, job, ghost, &error.to_string(), wait);
+            fail(ctx, job, ghost, &format!("{}: {error}", claim.step), wait);
         }
     }
 }
