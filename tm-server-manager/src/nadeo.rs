@@ -96,7 +96,10 @@ fn competition_nadeo_account(
 
 #[derive(Debug)]
 pub(crate) enum Failure {
+    /// The login no longer works.
     Auth,
+    /// The login works, but not for this request.
+    Refused,
     Rate(u64),
     Other(String),
 }
@@ -104,6 +107,7 @@ impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Auth => f.write_str("Nadeo authentication required"),
+            Self::Refused => f.write_str("Refused by Nadeo"),
             Self::Rate(_) => f.write_str("Nadeo rate limited"),
             Self::Other(s) => f.write_str(s),
         }
@@ -238,15 +242,30 @@ impl CompetitionNadeoCredentialsV1 {
         url: String,
         live: bool,
     ) -> Result<T, Failure> {
-        let tokens = if live { &mut self.live } else { &mut self.core };
-        let auth = |t: &str| format!("nadeo_v1 t={t}");
-        match ctx.nadeo_send(url.clone(), auth(&tokens.access_token), None) {
+        let auth = |t: &Self| {
+            let tokens = if live { &t.live } else { &t.core };
+            format!("nadeo_v1 t={}", tokens.access_token)
+        };
+        match ctx.nadeo_send(url.clone(), auth(self), None) {
             Err(Failure::Auth) => {}
             result => return result,
         }
+        self.refresh(ctx, live)?;
+        // Scans only use the live tokens. The core ones would expire unnoticed after a day.
+        if live && let Err(error) = self.refresh(ctx, false) {
+            log::warn!("Core login of competition {}: {error}", self.competition_id);
+        }
+        match ctx.nadeo_send(url, auth(self), None) {
+            Err(Failure::Auth) => Err(Failure::Refused),
+            result => result,
+        }
+    }
+
+    fn refresh(&mut self, ctx: &mut ProcedureContext, live: bool) -> Result<(), Failure> {
+        let tokens = if live { &mut self.live } else { &mut self.core };
         let fresh: NadeoTokenPairV1 = ctx.nadeo_send(
             format!("{CORE}/v2/authentication/token/refresh"),
-            auth(&tokens.refresh_token),
+            format!("nadeo_v1 t={}", tokens.refresh_token),
             Some(if live {
                 "NadeoLiveServices"
             } else {
@@ -273,7 +292,7 @@ impl CompetitionNadeoCredentialsV1 {
             Ok(())
         })?;
         *tokens = fresh;
-        ctx.nadeo_send(url, auth(&tokens.access_token), None)
+        Ok(())
     }
 
     pub fn metadata(&mut self, ctx: &mut ProcedureContext, uid: &str) -> Result<Metadata, Failure> {
