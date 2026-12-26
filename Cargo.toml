@@ -45,6 +45,8 @@ edition = "2024"
 dotenvy = "0.15"
 tokio = { features = ["full"], version = "1" }
 base64 = { version = "*" }
+hmac = "0.12"
+sha2 = "0.10"
 dxr = "0.8"
 json = { package = "simd-json", version = "0.17" }
 serde = { version = "1" }

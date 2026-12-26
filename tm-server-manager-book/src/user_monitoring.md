@@ -38,10 +38,29 @@ By default, the script includes everyone in its inputs. To rank only tournament 
 | `map_player_records(map_id, user_id)` | One player's history |
 | `map_leaderboard_at(map_id, timestamp)` | Best observed times achieved by the cutoff |
 | `map_scan_coverage(map_id)` | Page offsets, intervals, successful scans and failures |
+| `map_ghosts(map_id)` | Archived top three ghosts with download links, and the state of missing ones |
 
 Map data is public. Subscribe to history only while displaying it. The current view reads an indexed table containing just the best record for each player and map. Each scan updates that table and history in one transaction. Sort rows client-side for display. Monitoring ranks by time, then achievement timestamp and user ID.
 
 For large leaderboards use `FirstN32`, `Custom32` or `FirstOffsetN32` in a Select step. The original 16-bit variants remain available for saved pipelines.
+
+## Ghost archive
+
+The module saves the ghost of every record a scan sees in the world top three of a map, for all monitored race maps. A ghost stays when its record falls out of the top three or its monitor is deleted. Nadeo only serves the ghost of a player's current personal best, so records improved between two scans are missed.
+
+The archive is off until the module environment holds an S3 compatible bucket, for example on Cloudflare R2:
+
+| Variable | Value |
+|---|---|
+| `GHOST_S3_ENDPOINT` | `https://<account>.r2.cloudflarestorage.com` |
+| `GHOST_S3_BUCKET` | Name of the bucket |
+| `GHOST_S3_ACCESS_KEY`, `GHOST_S3_SECRET_KEY` | A token that may only write to this bucket |
+| `GHOST_S3_REGION` | Optional, `auto` by default |
+| `GHOST_PUBLIC_URL` | Public address of the bucket, used for the download links |
+
+Give every database its own bucket. The file names contain the map and player IDs of the database.
+
+Match a ghost to its record by `user_id`, `time` and `timestamp`. A ghost is `Queued`, `Archived`, `Superseded` if the player improved before the download, `Secret` if the author of the map hides its fastest records, or `Failed` with a reason after eight attempts. `monitoring_scan_now` tries failed ghosts again.
 
 ## Deadlines and limitations
 
@@ -57,4 +76,4 @@ Inspect `competition_leaderboard_completions` for pending scans. A stopped monit
 
 `node_leaderboard_output_at` applies a cutoff to live map inputs. It does not rewind registrations, matches or already published results. Other inputs are evaluated at publication.
 
-The scheduler dispatches at most one page per second globally and reserves an account for two seconds per page. Pages hold 100 entries. Overlapping requests share the shortest interval for each page. Requested intervals are best effort. Coverage can be incomplete when a map changes between page requests. The endpoint only returns personal bests, so an achievement superseded between scans can be missed. The append-only history does not remove invalidated Nadeo records or track official historical positions.
+The scheduler dispatches one page or one ghost every five seconds globally. While a monitor or leaderboard is finishing, it dispatches up to one page per second. It reserves an account for two seconds each time. Pages hold 100 entries. Overlapping requests share the shortest interval for each page. Requested intervals are best effort. Coverage can be incomplete when a map changes between page requests. The endpoint only returns personal bests, so an achievement superseded between scans can be missed. The append-only history does not remove invalidated Nadeo records or track official historical positions.

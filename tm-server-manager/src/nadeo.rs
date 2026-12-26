@@ -7,6 +7,7 @@ use spacetimedb::{
     http::Request, procedure, reducer, table, view,
 };
 
+pub(crate) const USER_AGENT: &str = "tm-server-manager | github.com/tmservers/tm-server-manager";
 const CORE: &str = "https://prod.trackmania.core.nadeo.online";
 const LIVE: &str =
     "https://live-services.trackmania.nadeo.live/api/token/leaderboard/group/Personal_Best/map";
@@ -127,10 +128,7 @@ impl NadeoHttp for ProcedureContext {
         let request = Request::builder()
             .method(if audience.is_some() { "POST" } else { "GET" })
             .uri(url)
-            .header(
-                "User-Agent",
-                "tm-server-manager | github.com/tmservers/tm-server-manager",
-            )
+            .header("User-Agent", USER_AGENT)
             .header("Authorization", auth)
             .header("Content-Type", "application/json")
             .body(
@@ -285,6 +283,31 @@ impl CompetitionNadeoCredentialsV1 {
             .ok_or_else(|| Failure::Other("Unknown map UID".into()))
     }
 
+    /// The current personal best of a player. A replaced one can no longer be looked up.
+    pub fn player_record(
+        &mut self,
+        ctx: &mut ProcedureContext,
+        map: Uuid,
+        player: Uuid,
+        mode: &str,
+    ) -> Result<PlayerRecord, Failure> {
+        let records: Vec<RawRecord> = self.get(
+            ctx,
+            format!(
+                "{CORE}/v2/mapRecords/by-account/?accountIdList={player}&mapId={map}&gameMode={mode}"
+            ),
+            false,
+        )?;
+        records
+            .into_iter()
+            .find(|r| Uuid::parse_str(&r.account_id).is_ok_and(|id| id == player))
+            .map(|r| PlayerRecord {
+                time: r.record_score.time,
+                url: r.url,
+            })
+            .ok_or_else(|| Failure::Other("Nadeo has no such record".into()))
+    }
+
     pub fn page(
         &mut self,
         ctx: &mut ProcedureContext,
@@ -310,6 +333,28 @@ pub(crate) struct Metadata {
     pub gold_score: u32,
     pub silver_score: u32,
     pub bronze_score: u32,
+    #[serde(default)]
+    pub map_id: String,
+    #[serde(default)]
+    pub map_type: String,
+    #[serde(default)]
+    pub has_clones: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawRecord {
+    account_id: String,
+    record_score: RawRecordScore,
+    url: String,
+}
+#[derive(Deserialize)]
+struct RawRecordScore {
+    time: u32,
+}
+pub(crate) struct PlayerRecord {
+    /// `u32::MAX` if the author of the map keeps it secret.
+    pub time: u32,
+    pub url: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

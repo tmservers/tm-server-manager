@@ -286,6 +286,10 @@ impl LeaderboardFinalization for ReducerContext {
         internal_graph_resolution_node_finished(self, node)
     }
 }
+pub(crate) fn leaderboards_finishing(ctx: &ReducerContext) -> bool {
+    ctx.db.tab_leaderboard_pending().count() != 0
+}
+
 fn pending_ids(ctx: &ReducerContext) -> Vec<u32> {
     ctx.db
         .tab_leaderboard_pending()
