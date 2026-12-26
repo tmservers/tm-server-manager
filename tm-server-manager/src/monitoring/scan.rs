@@ -357,21 +357,20 @@ enum Work {
     Ghost(Box<ghost::GhostClaim>),
 }
 
+/// Five seconds between requests, minus some slack because ticks are never exactly on time.
+const PACE: Duration = Duration::from_millis(4900);
+
 /// Hands out one page or one ghost every five seconds, over all competitions.
-/// Results that wait for their last scans get a page every second, ghosts can wait for them.
 fn dispatch(ctx: &ReducerContext) -> Option<Work> {
     let paces = ctx.db.tab_nadeo_pace();
     let pace = paces.id().find(0);
-    let finishing = finishing(ctx);
-    // A bit less than the ticks are apart, they never are exactly on time.
-    let gap = Duration::from_millis(if finishing { 900 } else { 4900 });
-    if pace.as_ref().is_some_and(|p| ctx.timestamp < p.last + gap) {
+    if pace.as_ref().is_some_and(|p| ctx.timestamp < p.last + PACE) {
         return None;
     }
     let page = || ctx.map_scan_claim().map(|c| Work::Page(Box::new(c)));
     let ghost = || ghost::claim(ctx).map(|c| Work::Ghost(Box::new(c)));
-    // Take turns, neither may starve the other.
-    let work = if !finishing && pace.as_ref().is_some_and(|p| p.page) {
+    // Take turns so neither starves the other, but ghosts can wait for final results.
+    let work = if pace.as_ref().is_some_and(|p| p.page) && !finishing(ctx) {
         ghost().or_else(page)
     } else {
         page().or_else(ghost)

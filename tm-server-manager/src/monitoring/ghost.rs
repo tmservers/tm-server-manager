@@ -97,10 +97,12 @@ fn record_date(id: Uuid) -> Timestamp {
     Timestamp::from_micros_since_unix_epoch((id.as_u128() >> 80) as i64 * 1000)
 }
 
+/// Clients build the same path to download a ghost.
 fn object_key(id: Uuid) -> String {
     format!("ghosts/{id}.Ghost.Gbx")
 }
 
+/// An archived ghost is the file `ghosts/<id>.Ghost.Gbx` in the bucket.
 #[derive(SpacetimeType)]
 struct MapGhost {
     id: Uuid,
@@ -110,13 +112,10 @@ struct MapGhost {
     /// Achievement time reported by Nadeo, as in the records.
     timestamp: Timestamp,
     state: GhostState,
-    /// Where to download an archived ghost.
-    url: Option<String>,
 }
 
 #[view(accessor=map_ghosts,public)]
 fn map_ghosts(ctx: &AnonymousViewContext, map_id: u32) -> Vec<MapGhost> {
-    let public = ctx.env.GHOST_PUBLIC_URL().filter(|url| !url.is_empty());
     ctx.db
         .tab_map_ghost()
         .map_id()
@@ -127,10 +126,6 @@ fn map_ghosts(ctx: &AnonymousViewContext, map_id: u32) -> Vec<MapGhost> {
             user_id: g.user_id,
             time: g.time,
             timestamp: record_date(g.id),
-            url: public
-                .as_ref()
-                .filter(|_| matches!(g.state, GhostState::Archived(_)))
-                .map(|url| format!("{}/{}", url.trim_end_matches('/'), object_key(g.id))),
             state: g.state,
         })
         .collect()

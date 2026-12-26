@@ -37,11 +37,10 @@ impl Archive {
         let world = World::new();
         let monitor = setup(&world, 100, 3600);
         for (key, value) in [
-            ("GHOST_S3_ENDPOINT", "https://account.r2.example"),
-            ("GHOST_S3_BUCKET", "bucket"),
-            ("GHOST_S3_ACCESS_KEY", "access"),
-            ("GHOST_S3_SECRET_KEY", "secret"),
-            ("GHOST_PUBLIC_URL", "https://ghosts.example/"),
+            ("S3_ENDPOINT", "https://account.r2.example"),
+            ("S3_BUCKET", "bucket"),
+            ("S3_ACCESS_KEY", "access"),
+            ("S3_SECRET_KEY", "secret"),
         ] {
             world.test.set_env(key, value).unwrap();
         }
@@ -214,11 +213,7 @@ fn archives_only_the_top_three_and_each_ghost_once() {
     assert_eq!(remote.uploads.len(), 3);
     for (ghost, player) in archive.ghosts().iter().zip(1..) {
         let key = format!("ghosts/{}.Ghost.Gbx", ghost.id);
-        // The link leads to the file with the ghost of this record.
-        assert_eq!(
-            ghost.url.as_deref(),
-            Some(format!("https://ghosts.example/{key}").as_str())
-        );
+        // Clients find the file with the ghost of this record by its ID.
         let (_, _, bytes) = remote
             .uploads
             .iter()
@@ -360,7 +355,7 @@ fn a_monitor_finishes_before_its_ghosts_and_they_still_arrive() {
 }
 
 #[test]
-fn work_is_five_seconds_apart_until_results_wait_for_it() {
+fn work_is_always_five_seconds_apart_and_final_scans_go_first() {
     let archive = Archive::new(&[(1, 100, 10), (2, 200, 20), (3, 300, 20)]);
     let work = || {
         let remote = archive.remote.borrow();
@@ -382,14 +377,18 @@ fn work_is_five_seconds_apart_until_results_wait_for_it() {
     archive
         .world
         .as_owner(|ctx| monitoring_finish(ctx, archive.monitor));
-    archive.run(2);
-    assert_eq!(work(), (4, 2), "the last scan does not wait five seconds");
+    archive.run(1);
+    assert_eq!(work(), (4, 2), "the last scan skips the turn of the ghost");
+    archive.run(4);
+    assert_eq!(work(), (4, 2), "finishing keeps the pace");
+    archive.run(1);
+    assert_eq!(work(), (4, 3));
 }
 
 #[test]
 fn without_a_bucket_nothing_is_queued() {
     let archive = Archive::new(&[(1, 100, 10)]);
-    archive.world.test.set_env("GHOST_S3_BUCKET", "").unwrap();
+    archive.world.test.set_env("S3_BUCKET", "").unwrap();
     archive.run(20);
     assert!(archive.ghosts().is_empty());
     assert_eq!(archive.remote.borrow().requests.len(), 1);

@@ -37,7 +37,7 @@ verify the public `users` subscription before rolling out the panel update.
 
 The module can save the top three ghosts of monitored maps to an S3 compatible
 bucket such as Cloudflare R2. It is off until the module environment holds the
-`GHOST_S3_*` variables and `GHOST_PUBLIC_URL`, see "Ghost archive" in
+`S3_*` variables, see "Ghost archive" in
 `tm-server-manager-book/src/user_monitoring.md`.
 
 # Docker Compose Example to connect a server.

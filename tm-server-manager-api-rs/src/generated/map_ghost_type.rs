@@ -15,7 +15,6 @@ pub struct MapGhost {
     pub time: u32,
     pub timestamp: __sdk::Timestamp,
     pub state: GhostState,
-    pub url: Option<String>,
 }
 
 impl __sdk::InModule for MapGhost {
@@ -32,7 +31,6 @@ pub struct MapGhostCols {
     pub time: __sdk::__query_builder::Col<MapGhost, u32>,
     pub timestamp: __sdk::__query_builder::Col<MapGhost, __sdk::Timestamp>,
     pub state: __sdk::__query_builder::Col<MapGhost, GhostState>,
-    pub url: __sdk::__query_builder::Col<MapGhost, Option<String>>,
 }
 
 impl __sdk::__query_builder::HasCols for MapGhost {
@@ -45,7 +43,6 @@ impl __sdk::__query_builder::HasCols for MapGhost {
             time: __sdk::__query_builder::Col::new(table_name, "time"),
             timestamp: __sdk::__query_builder::Col::new(table_name, "timestamp"),
             state: __sdk::__query_builder::Col::new(table_name, "state"),
-            url: __sdk::__query_builder::Col::new(table_name, "url"),
         }
     }
 }

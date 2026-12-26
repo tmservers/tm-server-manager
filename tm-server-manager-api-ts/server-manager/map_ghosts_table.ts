@@ -23,5 +23,4 @@ export default __t.row({
   get state() {
     return GhostState;
   },
-  url: __t.option(__t.string()),
 });

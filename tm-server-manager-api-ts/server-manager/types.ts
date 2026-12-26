@@ -1278,7 +1278,6 @@ export const MapGhost = __t.object("MapGhost", {
   get state() {
     return GhostState;
   },
-  url: __t.option(__t.string()),
 });
 export type MapGhost = __Infer<typeof MapGhost>;
 

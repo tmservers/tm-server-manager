@@ -40,13 +40,11 @@ impl Bucket {
     pub(super) fn configured(ctx: &ReducerContext) -> Option<Self> {
         let set = |value: Option<String>| value.filter(|v| !v.is_empty());
         Some(Self {
-            endpoint: set(ctx.env.GHOST_S3_ENDPOINT())?
-                .trim_end_matches('/')
-                .into(),
-            name: set(ctx.env.GHOST_S3_BUCKET())?,
-            region: set(ctx.env.GHOST_S3_REGION()).unwrap_or_else(|| "auto".into()),
-            access_key: set(ctx.env.GHOST_S3_ACCESS_KEY())?,
-            secret_key: set(ctx.env.GHOST_S3_SECRET_KEY())?,
+            endpoint: set(ctx.env.S3_ENDPOINT())?.trim_end_matches('/').into(),
+            name: set(ctx.env.S3_BUCKET())?,
+            region: set(ctx.env.S3_REGION()).unwrap_or_else(|| "auto".into()),
+            access_key: set(ctx.env.S3_ACCESS_KEY())?,
+            secret_key: set(ctx.env.S3_SECRET_KEY())?,
         })
     }
 
