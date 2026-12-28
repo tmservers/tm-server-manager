@@ -16,7 +16,7 @@ use crate::{
         evaluate_steps,
         shape::{LbShape, check_steps},
         steps::{
-            script::script_permission,
+            script::{LbScriptOutput, LbScriptSettings, script_permission},
             select::{LbSelectFirstOffsetN, LbSelectPlaces, LbSelectSettings},
         },
     },
@@ -112,52 +112,42 @@ impl ConnectionDataV2 {
     }
 }
 
-impl TryFrom<ConnectionData> for ConnectionDataV2 {
-    type Error = String;
-
-    fn try_from(data: ConnectionData) -> Result<Self, Self::Error> {
+impl From<ConnectionData> for ConnectionDataV2 {
+    fn from(data: ConnectionData) -> Self {
+        let select = |places| {
+            LbSettingsV3::Select(LbSelectSettings {
+                scope: Vec::new(),
+                places,
+            })
+        };
         // Every option except `All` took the match standings before selecting from them.
-        let places = match data.options {
-            ConnectionDataOption::All => None,
-            ConnectionDataOption::FirstN(n) => Some(LbSelectPlaces::FirstN(n.into())),
-            // Nothing used it, so selecting the last places got removed.
-            ConnectionDataOption::LastN(_) => {
-                return Err(format!(
-                    "Connection {} selects the last places, which cannot be migrated.",
-                    data.connection_id
-                ));
-            }
-            ConnectionDataOption::Custom(places) => Some(LbSelectPlaces::Custom(
+        let mut result = Self::new(data.connection_id, data.competition_id);
+        let step = match data.options {
+            ConnectionDataOption::All => return result,
+            ConnectionDataOption::FirstN(n) => select(LbSelectPlaces::FirstN(n.into())),
+            // Legacy LastN returned the worst standing first, keeping the original places.
+            ConnectionDataOption::LastN(n) => LbSettingsV3::Script(LbScriptSettings {
+                source: format!(
+                    "fn step(cx, entries) {{ entries.reverse(); entries.truncate({n}); entries }}"
+                ),
+                output: LbScriptOutput::Standings,
+            }),
+            ConnectionDataOption::Custom(places) => select(LbSelectPlaces::Custom(
                 places.into_iter().map(u16::from).collect(),
             )),
             ConnectionDataOption::FirstOffsetN(opt) => {
-                Some(LbSelectPlaces::FirstOffsetN(LbSelectFirstOffsetN {
+                select(LbSelectPlaces::FirstOffsetN(LbSelectFirstOffsetN {
                     offset: opt.offset.into(),
                     take: opt.take.into(),
                 }))
             }
         };
-        let settings = match places {
-            Some(places) => vec![
-                LbSettingsV3::Match,
-                LbSettingsV3::Select(LbSelectSettings {
-                    scope: Vec::new(),
-                    places,
-                }),
-            ],
-            None => Vec::new(),
-        };
-
-        Ok(ConnectionDataV2 {
-            competition_id: data.competition_id,
-            connection_id: data.connection_id,
-            settings,
-            slot: 0,
-        })
+        result.settings = vec![LbSettingsV3::Match, step];
+        result
     }
 }
 
-/// Inserts old connection data: 0 is all, 1 the first n, 2 custom places and 3 the first n after an offset.
+/// Inserts old connection data using the option codes in the migration tests.
 #[cfg(test)]
 pub(crate) fn legacy_connection_data_insert(
     ctx: &ReducerContext,
@@ -169,10 +159,12 @@ pub(crate) fn legacy_connection_data_insert(
         0 => ConnectionDataOption::All,
         1 => ConnectionDataOption::FirstN(values[0]),
         2 => ConnectionDataOption::Custom(values),
-        _ => ConnectionDataOption::FirstOffsetN(ConnectionDataOptionFirstOffsetN {
+        3 => ConnectionDataOption::FirstOffsetN(ConnectionDataOptionFirstOffsetN {
             offset: values[0],
             take: values[1],
         }),
+        4 => ConnectionDataOption::LastN(values[0]),
+        _ => panic!("Unknown legacy connection option {option}"),
     };
     ctx.db.tab_connection_data().insert(ConnectionData {
         competition_id: 1,
@@ -189,7 +181,7 @@ pub(crate) fn legacy_connection_data_count(ctx: &impl spacetimedb::CtxDbRead) ->
 /// Copies the connection data to the v2 table, the old rows stay as they are.
 pub(crate) fn connection_data_copy_to_v2(db: &Local) -> Result<(), String> {
     for row in db.tab_connection_data().iter() {
-        db.tab_connection_data_v2().try_insert(row.try_into()?)?;
+        db.tab_connection_data_v2().try_insert(row.into())?;
     }
 
     Ok(())
@@ -397,22 +389,20 @@ mod tests {
         assert_eq!(users, vec![30, 20, 10]);
     }
 
-    fn migrated(options: ConnectionDataOption) -> Result<Vec<LbSettingsV3>, String> {
-        ConnectionDataV2::try_from(ConnectionData {
+    fn migrated(options: ConnectionDataOption) -> Vec<LbSettingsV3> {
+        ConnectionDataV2::from(ConnectionData {
             competition_id: 1,
             connection_id: 2,
             options,
         })
-        .map(|data| data.settings)
+        .settings
     }
 
     #[test]
     fn migrated_options_select_from_the_match_standings() {
-        assert!(migrated(ConnectionDataOption::All).unwrap().is_empty());
+        assert!(migrated(ConnectionDataOption::All).is_empty());
         assert!(matches!(
-            migrated(ConnectionDataOption::FirstN(3))
-                .unwrap()
-                .as_slice(),
+            migrated(ConnectionDataOption::FirstN(3)).as_slice(),
             [
                 LbSettingsV3::Match,
                 LbSettingsV3::Select(LbSelectSettings {
@@ -421,7 +411,15 @@ mod tests {
                 })
             ]
         ));
-        // Selecting the last places does not exist anymore.
-        assert!(migrated(ConnectionDataOption::LastN(3)).is_err());
+        assert!(matches!(
+            migrated(ConnectionDataOption::LastN(3)).as_slice(),
+            [
+                LbSettingsV3::Match,
+                LbSettingsV3::Script(LbScriptSettings {
+                    output: LbScriptOutput::Standings,
+                    ..
+                })
+            ]
+        ));
     }
 }

@@ -53,6 +53,7 @@ const ALL: u8 = 0;
 const FIRST_N: u8 = 1;
 const CUSTOM: u8 = 2;
 const FIRST_OFFSET_N: u8 = 3;
+const LAST_N: u8 = 4;
 
 /// The highest id of the old leaderboards, the ids after it are free.
 const LAST_ID: u32 = 24;
@@ -94,6 +95,7 @@ fn before_the_migration() -> spacetimedb::test_utils::TestContext {
         (1, TmMode::Rounds),
         (2, TmMode::Rounds),
         (3, TmMode::TimeAttack),
+        (4, TmMode::Rounds), // No players yet.
     ]);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         for &(match_id, user_id, round, points, time, position) in ROUNDS {
@@ -235,6 +237,28 @@ fn migrated_connections_select_the_places_they_did_before() {
     // Custom places come in the order they were picked.
     assert_eq!(output(&test, 22), vec![(1, 3, 180, 0), (3, 1, 200, 0)]);
     assert_eq!(output(&test, 23), vec![(2, 2, 190, 0), (1, 3, 180, 0)]);
+}
+
+#[test]
+fn migrated_last_n_returns_the_worst_standings_first_without_renumbering() {
+    let test = before_the_migration();
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        legacy_leaderboard(ctx, 10, vec![], &[(4, LAST_N, &[2])]);
+        legacy_leaderboard(ctx, 18, vec![], &[(1, LAST_N, &[2])]);
+        legacy_leaderboard(ctx, 19, vec![], &[(1, LAST_N, &[0])]);
+        legacy_leaderboard(ctx, 20, vec![], &[(1, LAST_N, &[255])]);
+        Ok::<_, String>(())
+    })
+    .unwrap();
+    migrate(&test);
+
+    assert!(output(&test, 10).is_empty());
+    assert_eq!(output(&test, 18), vec![(4, 4, 120, 0), (1, 3, 180, 0)]);
+    assert!(output(&test, 19).is_empty());
+    assert_eq!(
+        output(&test, 20),
+        output(&test, 11).into_iter().rev().collect::<Vec<_>>()
+    );
 }
 
 #[test]
