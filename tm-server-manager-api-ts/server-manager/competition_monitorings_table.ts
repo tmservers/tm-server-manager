@@ -22,4 +22,5 @@ export default __t.row({
   get status() {
     return MonitoringStatus;
   },
+  revision: __t.u32(),
 });

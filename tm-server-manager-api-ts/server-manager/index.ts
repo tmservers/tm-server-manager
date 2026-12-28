@@ -146,6 +146,7 @@ import * as ConnectionCreateProcedure from "./connection_create_procedure";
 import * as LoginAsServerProcedure from "./login_as_server_procedure";
 import * as MatchRoundReplayProcedure from "./match_round_replay_procedure";
 import * as MonitoringTargetAddProcedure from "./monitoring_target_add_procedure";
+import * as MonitoringTargetsSetProcedure from "./monitoring_targets_set_procedure";
 import * as NodeLeaderboardInputProcedure from "./node_leaderboard_input_procedure";
 import * as NodeLeaderboardInputFinalizeProcedure from "./node_leaderboard_input_finalize_procedure";
 import * as NodeLeaderboardOutputProcedure from "./node_leaderboard_output_procedure";
@@ -887,6 +888,7 @@ const proceduresSchema = __procedures(
   __procedureSchema("login_as_server", LoginAsServerProcedure.params, LoginAsServerProcedure.returnType),
   __procedureSchema("match_round_replay", MatchRoundReplayProcedure.params, MatchRoundReplayProcedure.returnType),
   __procedureSchema("monitoring_target_add", MonitoringTargetAddProcedure.params, MonitoringTargetAddProcedure.returnType),
+  __procedureSchema("monitoring_targets_set", MonitoringTargetsSetProcedure.params, MonitoringTargetsSetProcedure.returnType),
   __procedureSchema("node_leaderboard_input", NodeLeaderboardInputProcedure.params, NodeLeaderboardInputProcedure.returnType),
   __procedureSchema("node_leaderboard_input_finalize", NodeLeaderboardInputFinalizeProcedure.params, NodeLeaderboardInputFinalizeProcedure.returnType),
   __procedureSchema("node_leaderboard_output", NodeLeaderboardOutputProcedure.params, NodeLeaderboardOutputProcedure.returnType),

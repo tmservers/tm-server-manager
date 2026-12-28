@@ -349,6 +349,15 @@ fn register_context(engine: &mut Engine) {
                     .collect()
             },
         )
+        .register_fn(
+            "monitored_map_ids_ordered",
+            |cx: &mut LbContext| -> ScriptResult<Array> {
+                cx.monitored_map_ids_ordered()
+                    .into_iter()
+                    .map(|map| id(map).map(Dynamic::from))
+                    .collect()
+            },
+        )
         // A standing without results, which belongs to the node the script runs for.
         .register_fn(
             "standing",

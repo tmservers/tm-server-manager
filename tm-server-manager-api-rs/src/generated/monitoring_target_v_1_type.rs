@@ -12,6 +12,7 @@ pub struct MonitoringTargetV1 {
     pub map_id: u32,
     pub limit: u32,
     pub interval_seconds: u32,
+    pub position: u32,
 }
 
 impl __sdk::InModule for MonitoringTargetV1 {
@@ -27,6 +28,7 @@ pub struct MonitoringTargetV1Cols {
     pub map_id: __sdk::__query_builder::Col<MonitoringTargetV1, u32>,
     pub limit: __sdk::__query_builder::Col<MonitoringTargetV1, u32>,
     pub interval_seconds: __sdk::__query_builder::Col<MonitoringTargetV1, u32>,
+    pub position: __sdk::__query_builder::Col<MonitoringTargetV1, u32>,
 }
 
 impl __sdk::__query_builder::HasCols for MonitoringTargetV1 {
@@ -38,6 +40,7 @@ impl __sdk::__query_builder::HasCols for MonitoringTargetV1 {
             map_id: __sdk::__query_builder::Col::new(table_name, "map_id"),
             limit: __sdk::__query_builder::Col::new(table_name, "limit"),
             interval_seconds: __sdk::__query_builder::Col::new(table_name, "interval_seconds"),
+            position: __sdk::__query_builder::Col::new(table_name, "position"),
         }
     }
 }

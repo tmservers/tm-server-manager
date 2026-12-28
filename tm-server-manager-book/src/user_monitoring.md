@@ -7,12 +7,30 @@ Several competitions can request the same map. They share the records and the co
 
 1. Set the competition server account with `competition_nadeo_account_set`. The module exchanges the password for Core and Live tokens. Only account managers can read the status. Reauthenticate if refresh fails.
 2. Call `monitoring_create`. Add each map with `monitoring_target_add`, passing the node ID, map UID, limit and interval in seconds. Validation checks Core metadata and the world leaderboard. The minimum interval is 30 seconds. A limit of zero requests the full leaderboard.
-3. Call `monitoring_configured` and `monitoring_start`. Check `map_scan_coverage` for successful pages and errors. Use `monitoring_scan_now` to queue a refresh. Pause and unconfigure before editing.
+3. Call `monitoring_configured` and `monitoring_start`. Check `map_scan_coverage` for successful pages and errors. Use `monitoring_scan_now` to queue a refresh.
 4. Connect Monitoring to a Leaderboard with a data connection. Use `AchievedSince` before merging to exclude PBs set before qualification. The boundary is inclusive. Select per map to restrict eligibility, then merge and rank the results.
 5. To freeze the source for every downstream node, connect a Schedule to Monitoring with an Action connection before the Schedule fires, or call `monitoring_finish` directly. Automatic leaderboards finish once all their inputs resolve.
 6. To freeze just one leaderboard while monitoring continues, enable `leaderboard_manual_completion` before configuring that leaderboard. Connect a Schedule to the leaderboard with an Action connection, or call `leaderboard_finish`.
 
 The scan limit controls collection. A Top 100 request may still expose records contributed by a competition scanning the entire map. Use the pipeline to restrict the output. Pausing a monitor removes its demand. Other competitions can continue updating its maps.
+
+## Edit a running map list
+
+With Monitoring configuration permission, call `monitoring_targets_set(monitoring_id, expected_revision, targets)` while configuring, configured, running or paused. Use the `revision` from `competition_monitorings`. Finalizing and finished monitors reject edits. If a leaderboard is waiting for final scans from this monitor, retry after publication. The older single-target operations still require the configuring state.
+
+Read `monitoring_targets` in ascending `position` order (starting at 1). Join each target's `map_id` to the `id` in `monitoring_maps` to get its UID. Submit the full list in the desired order. Each item contains `target_id`, `map_uid`, `limit` and `interval_seconds`.
+
+- To replace a map, keep the target ID and scan settings and change the UID.
+- To reorder maps, move whole items, including their IDs.
+- To add a map, omit the optional target ID in the SDK. To remove a target, leave the item out. Only a configuring monitor can have an empty list.
+
+New UIDs must pass both Nadeo checks. A failed check, a duplicate UID or target ID, or a stale revision leaves the list unchanged. On a revision conflict, reload the list and review the other editor's changes before retrying.
+
+A running monitor requests newly added maps immediately. Reordering alone leaves scans in progress. Removed maps leave the live output, but their records remain available to other monitors. Existing PBs can count immediately when a map is added. Use `AchievedSince` to enforce a qualification start. Paused monitors stay paused.
+
+### Upgrading existing monitors
+
+SpacetimeDB applies the new columns automatically on publish. Existing monitors start at revision zero. The stored position default of zero identifies legacy targets. Reads assign them consecutive positions in the previous ascending map ID order. The first full save persists those positions. No reset or manual backfill is required. The shapes of `competition_monitorings` and `monitoring_targets` change. Coordinate deployment with updated clients and review the publish plan before accepting the client-breaking changes (`--break-clients`). The private `tab_monitoring_edit` table records each edit's revision, editor, time and previous map IDs in order.
 
 ## Rank a 25-map tournament by total time
 
@@ -23,6 +41,7 @@ The script starts each player at the sum of all 25 bronze times, then replaces e
 By default, the script includes everyone in its inputs. To rank only tournament entrants, also connect a player Registration node directly and set `registered_only` to `true`. Registered players with no records receive the full bronze total.
 
 - `cx.monitored_map_ids()` lists distinct map IDs in ascending order, including empty maps. On a Monitoring connection it uses that monitor. On a Leaderboard it uses the directly connected Monitoring data inputs.
+- `cx.monitored_map_ids_ordered()` follows the saved order, including empty maps. With multiple direct inputs it visits monitors by ascending node ID and keeps the first occurrence of each map.
 - `cx.map_info(map_id)` returns `id`, `uid`, `name`, `author_user_id`, `author_time`, `gold_time`, `silver_time` and `bronze_time` from the local database. Times are milliseconds. Unknown IDs return `()`.
 
 ```rhai

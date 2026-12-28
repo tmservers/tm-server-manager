@@ -182,6 +182,7 @@ fn bronze_fallback_includes_empty_maps_and_players_without_records() {
                 map_id: map.id,
                 limit: 100,
                 interval_seconds: 60,
+                position: 0,
             });
         }
         monitoring_configured(ctx, id)
@@ -353,6 +354,12 @@ fn monitor_freezing_during_publication_keeps_the_earlier_board_cutoff() {
         let later = cutoff + std::time::Duration::from_secs(10);
         ctx.leaderboard_begin_finalization(board.id(), cutoff)?;
         assert!(!ctx.node_is_finished(board));
+        let monitor = ctx.monitoring_find(id)?;
+        assert!(
+            targets::record_edit(ctx, monitor)
+                .unwrap_err()
+                .contains("leaderboard")
+        );
         ctx.map_record_insert(MapRecordV1 {
             map_id: first.map_id,
             user_id: first.user_id,
@@ -445,4 +452,129 @@ fn scheduled_finish(retry: bool) {
     });
     scan::complete_test_page(&w);
     assert!(w.test.anonymous_view_context().node_is_finished(node));
+}
+
+#[test]
+fn live_edits_preserve_slots_and_shared_demand_and_reject_stale_saves() {
+    use targets::monitoring_targets_set;
+    let world = World::new();
+    let id = setup(&world, 100, 60);
+    let other = setup(&world, 100, 90);
+    let read = || {
+        world
+            .test
+            .anonymous_view_context()
+            .monitoring_targets(id)
+            .collect::<Vec<_>>()
+    };
+    let original = read().remove(0);
+    let input = |target_id, uid: &str| MonitoringTargetInput {
+        target_id,
+        map_uid: uid.into(),
+        limit: 100,
+        interval_seconds: 60,
+    };
+    let respond = |_: &spacetimedb::test_utils::TestContext, req: spacetimedb::http::Request| {
+        let url = req.uri().to_string();
+        let body = if url.contains("authentication/token/basic") {
+            r#"{"accessToken":"access","refreshToken":"refresh"}"#
+        } else if url.contains("mapUidList=def") {
+            r#"[{"mapUid":"def","name":"Second","author":"00000000-0000-4000-8000-000000000001","authorScore":50000,"goldScore":51000,"silverScore":52000,"bronzeScore":53000}]"#
+        } else if url.contains("/map/def/top") {
+            r#"{"groupUid":"Personal_Best","mapUid":"def","tops":[{"zoneName":"World","top":[]}]}"#
+        } else {
+            assert!(url.contains("mapUidList=unknown"));
+            "[]"
+        };
+        Ok(Response::<()>::builder()
+            .status(200)
+            .body(Body::from_bytes(body.to_owned()))
+            .unwrap())
+    };
+    let mut procedure = world
+        .test
+        .procedure_context_builder(World::owner_auth())
+        .http(respond)
+        .build();
+    let mut save =
+        |revision, targets| monitoring_targets_set(&mut procedure, id, revision, targets);
+    let slot = Some(original.id);
+    let foreign = world
+        .test
+        .anonymous_view_context()
+        .monitoring_targets(other)
+        .next()
+        .unwrap();
+    assert!(save(1, vec![input(Some(foreign.id), "abc")]).is_err());
+    assert!(save(1, vec![input(slot, "abc"), input(slot, "def")]).is_err());
+    assert!(save(1, vec![]).is_err());
+    assert!(save(1, vec![input(slot, "abc"), input(None, "abc")]).is_err());
+    assert!(save(1, vec![input(slot, "def"), input(None, "unknown")]).is_err());
+    assert_eq!(read()[0].map_id, original.map_id);
+    save(1, vec![input(slot, "def"), input(None, "abc")]).unwrap();
+    let rows = read();
+    let second = rows[0].map_id;
+    assert_eq!(rows[0].id, original.id);
+    assert_eq!((rows[0].position, rows[1].position), (1, 2));
+    assert!(save(1, vec![input(slot, "def")]).is_err());
+    {
+        let view = world.test.anonymous_view_context();
+        let cx = LbContext::new(&view, NodeHandle::MonitoringV1(id));
+        assert_eq!(
+            cx.monitored_map_ids_ordered(),
+            vec![second, original.map_id]
+        );
+        assert_eq!(cx.monitored_map_ids(), vec![original.map_id, second]);
+    }
+    save(2, vec![input(Some(rows[1].id), "abc"), input(slot, "def")]).unwrap();
+    assert_eq!(read()[1].id, original.id);
+    save(3, vec![input(slot, "def")]).unwrap();
+    world.as_owner(|ctx| {
+        assert!(matches!(ctx.monitoring_find(id)?.status, Running));
+        assert_eq!(scan::interval(&ctx.map_scan_demand(original.map_id, 0)), 90);
+        assert_eq!(scan::interval(&ctx.map_scan_demand(second, 0)), 60);
+        assert_eq!(ctx.monitoring_targets(other).count(), 1);
+        monitoring_pause(ctx, id)
+    });
+    save(4, vec![input(slot, "def")]).unwrap();
+    world.as_owner(|ctx| {
+        assert!(ctx.map_scan_demand(second, 0).is_empty());
+        monitoring_start(ctx, id)?;
+        monitoring_finish(ctx, id)
+    });
+    assert!(save(5, vec![input(slot, "def")]).is_err());
+    world.as_owner(|ctx| monitoring_accept_available(ctx, id));
+    assert!(save(5, vec![input(slot, "def")]).is_err());
+}
+
+#[test]
+fn legacy_zero_positions_follow_map_ids_until_first_save() {
+    let world = World::new();
+    let id = setup(&world, 100, 60);
+    world.as_owner(|ctx| {
+        let table = ctx.db.tab_monitoring_target();
+        let mut first = ctx.monitoring_targets(id).next().unwrap();
+        first.position = 0;
+        let old = first.map_id;
+        let next = ctx
+            .tm_map_insert(TabTmMap::new("New".into(), "new".into(), 1, 1, 2, 3, 4))?
+            .id;
+        first.map_id = next;
+        table.id().update(first);
+        table.insert(MonitoringTargetV1 {
+            id: 0,
+            monitoring_id: id,
+            map_id: old,
+            limit: 100,
+            interval_seconds: 60,
+            position: 0,
+        });
+        assert_eq!(
+            ctx.monitoring_targets(id)
+                .map(|t| (t.position, t.map_id))
+                .collect::<Vec<_>>(),
+            vec![(1, old), (2, next)]
+        );
+        Ok(())
+    });
 }

@@ -69,6 +69,12 @@ impl LbContext {
     /// Include empty maps. Scope this to the current source or direct data inputs,
     /// independent of the order in which the graph is evaluated.
     pub(crate) fn monitored_map_ids(&self) -> Vec<u32> {
+        let mut maps = self.monitored_map_ids_ordered();
+        maps.sort_unstable();
+        maps
+    }
+
+    pub(crate) fn monitored_map_ids_ordered(&self) -> Vec<u32> {
         let mut maps = Vec::new();
         let mut collect = |id| {
             if !self.public_only
@@ -80,17 +86,23 @@ impl LbContext {
         if let NodeHandle::MonitoringV1(id) = self.origin {
             collect(id);
         } else {
+            let mut ids = Vec::new();
             for input in self
                 .connection_origins_of(self.origin)
                 .filter(|c| c.passes_data())
             {
                 if let NodeHandle::MonitoringV1(id) = input.origin() {
-                    collect(id);
+                    ids.push(id);
                 }
             }
+            ids.sort_unstable();
+            ids.dedup();
+            for id in ids {
+                collect(id);
+            }
         }
-        maps.sort_unstable();
-        maps.dedup();
+        let mut seen = std::collections::BTreeSet::new();
+        maps.retain(|id| seen.insert(*id));
         maps
     }
 

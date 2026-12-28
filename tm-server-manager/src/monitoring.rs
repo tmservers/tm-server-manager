@@ -41,6 +41,8 @@ pub(crate) struct MonitoringV1 {
     name: String,
     pub is_template: bool,
     status: MonitoringStatus,
+    #[default(0)]
+    revision: u32,
 }
 
 impl MonitoringV1 {
@@ -81,6 +83,9 @@ pub(crate) struct MonitoringTargetV1 {
     /// Zero requests the entire world leaderboard.
     pub limit: u32,
     interval_seconds: u32,
+    /// One-based. Existing rows get zero on schema upgrade.
+    #[default(0)]
+    position: u32,
 }
 
 pub(crate) trait MonitoringRead {
@@ -100,10 +105,18 @@ impl<Db: CtxDbRead> MonitoringRead for Db {
         self.db_read_only().tab_monitoring().parent_id().filter(id)
     }
     fn monitoring_targets(&self, id: u32) -> impl Iterator<Item = MonitoringTargetV1> {
-        self.db_read_only()
+        let mut rows: Vec<_> = self
+            .db_read_only()
             .tab_monitoring_target()
             .monitoring_id()
             .filter(id)
+            .collect();
+        // Pre-upgrade monitors were evaluated in ascending map ID order.
+        rows.sort_unstable_by_key(|t| (t.position, t.map_id));
+        for (i, t) in rows.iter_mut().enumerate() {
+            t.position = i as u32 + 1;
+        }
+        rows.into_iter()
     }
 }
 pub(crate) trait MonitoringWrite: MonitoringRead {
@@ -149,6 +162,7 @@ impl<Db: CtxDbWrite> MonitoringWrite for Db {
             } else {
                 Configured
             },
+            revision: 0,
             ..old
         });
         for t in self.monitoring_targets(old_id) {
@@ -224,8 +238,7 @@ impl MonitoringOutput for LbContext {
             Ok(Finalizing(at)) => Some(self.cutoff.map_or(at, |t| t.min(at))),
             _ => self.cutoff,
         };
-        let mut maps: Vec<_> = self.monitoring_targets(id).map(|t| t.map_id).collect();
-        maps.sort_unstable();
+        let maps = self.monitoring_targets(id).map(|t| t.map_id);
         let mut entries = Vec::new();
         for map in maps {
             for (i, r) in self.map_standings(map, cutoff).into_iter().enumerate() {
@@ -303,6 +316,7 @@ pub(crate) fn monitoring_create(
         name,
         is_template: as_template,
         status: Configuring,
+        revision: 0,
     });
     ctx.node_create(NodeHandle::MonitoringV1(m.id), position)
 }
@@ -322,61 +336,30 @@ pub(crate) fn monitoring_target_add(
     limit: u32,
     interval_seconds: u32,
 ) -> Result<(), String> {
-    check_interval(interval_seconds)?;
-    if map_uid.is_empty()
-        || map_uid.len() > 64
-        || !map_uid
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-    {
-        return Err("Invalid map UID".into());
-    }
-    let mut account = ctx.try_with_tx(|tx| {
+    let (revision, mut targets) = ctx.try_with_tx(|tx| {
         let m = tx.monitoring_editing(monitoring_id)?;
-        tx.nadeo_credentials(m.parent_id)
-            .ok_or_else(|| "Configure a Nadeo account first".to_string())
+        let mut inputs = Vec::new();
+        for t in tx.monitoring_targets(monitoring_id) {
+            inputs.push(MonitoringTargetInput {
+                target_id: Some(t.id),
+                map_uid: tx.tm_map_find(t.map_id).ok_or("Missing map")?.uid,
+                limit: t.limit,
+                interval_seconds: t.interval_seconds,
+            });
+        }
+        Ok::<_, String>((m.revision, inputs))
     })?;
-    let map = account.metadata(ctx, &map_uid).map_err(|e| e.to_string())?;
-    let page = account.page(ctx, &map_uid, 0).map_err(|e| e.to_string())?;
-    ctx.try_with_tx(|tx| {
-        tx.monitoring_editing(monitoring_id)?;
-        if !tx.nadeo_credentials_current(&account) {
-            return Err("Account changed during validation".into());
-        }
-        let map_id = match tx.tm_map_find_uid(&map_uid) {
-            Some(map) => map.id,
-            None => {
-                let author = tx.user_id_or_insert(
-                    Uuid::parse_str(&map.author).map_err(|_| "Invalid map author")?,
-                )?;
-                tx.tm_map_insert(TabTmMap::new(
-                    map.name.clone(),
-                    map_uid.clone(),
-                    author,
-                    map.author_score,
-                    map.gold_score,
-                    map.silver_score,
-                    map.bronze_score,
-                ))?
-                .id
-            }
-        };
-        if tx
-            .monitoring_targets(monitoring_id)
-            .any(|t| t.map_id == map_id)
-        {
-            return Err("Map already monitored".into());
-        }
-        tx.db.tab_monitoring_target().insert(MonitoringTargetV1 {
-            id: 0,
-            monitoring_id,
-            map_id,
-            limit,
-            interval_seconds,
-        });
-        tx.map_scan_ingest(map_id, &page)
-    })
+    targets.push(MonitoringTargetInput {
+        target_id: None,
+        map_uid,
+        limit,
+        interval_seconds,
+    });
+    set_targets(ctx, monitoring_id, revision, targets, true)
 }
+
+mod targets;
+use targets::{MonitoringTargetInput, set_targets};
 
 #[reducer]
 fn monitoring_target_update(
@@ -387,6 +370,7 @@ fn monitoring_target_update(
 ) -> Result<(), String> {
     check_interval(interval_seconds)?;
     let old = ctx.monitoring_editable_target(id)?;
+    targets::record_edit(ctx, ctx.monitoring_find(old.monitoring_id)?)?;
     ctx.db
         .tab_monitoring_target()
         .id()
@@ -399,7 +383,8 @@ fn monitoring_target_update(
 }
 #[reducer]
 fn monitoring_target_remove(ctx: &ReducerContext, id: u32) -> Result<(), String> {
-    ctx.monitoring_editable_target(id)?;
+    let old = ctx.monitoring_editable_target(id)?;
+    targets::record_edit(ctx, ctx.monitoring_find(old.monitoring_id)?)?;
     ctx.db.tab_monitoring_target().id().delete(id);
     Ok(())
 }

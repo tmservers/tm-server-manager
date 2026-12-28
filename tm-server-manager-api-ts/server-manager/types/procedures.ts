@@ -11,6 +11,7 @@ import * as ConnectionCreateProcedure from "../connection_create_procedure";
 import * as LoginAsServerProcedure from "../login_as_server_procedure";
 import * as MatchRoundReplayProcedure from "../match_round_replay_procedure";
 import * as MonitoringTargetAddProcedure from "../monitoring_target_add_procedure";
+import * as MonitoringTargetsSetProcedure from "../monitoring_targets_set_procedure";
 import * as NodeLeaderboardInputProcedure from "../node_leaderboard_input_procedure";
 import * as NodeLeaderboardInputFinalizeProcedure from "../node_leaderboard_input_finalize_procedure";
 import * as NodeLeaderboardOutputProcedure from "../node_leaderboard_output_procedure";
@@ -29,6 +30,8 @@ export type MatchRoundReplayArgs = __Infer<typeof MatchRoundReplayProcedure.para
 export type MatchRoundReplayResult = __Infer<typeof MatchRoundReplayProcedure.returnType>;
 export type MonitoringTargetAddArgs = __Infer<typeof MonitoringTargetAddProcedure.params>;
 export type MonitoringTargetAddResult = __Infer<typeof MonitoringTargetAddProcedure.returnType>;
+export type MonitoringTargetsSetArgs = __Infer<typeof MonitoringTargetsSetProcedure.params>;
+export type MonitoringTargetsSetResult = __Infer<typeof MonitoringTargetsSetProcedure.returnType>;
 export type NodeLeaderboardInputArgs = __Infer<typeof NodeLeaderboardInputProcedure.params>;
 export type NodeLeaderboardInputResult = __Infer<typeof NodeLeaderboardInputProcedure.returnType>;
 export type NodeLeaderboardInputFinalizeArgs = __Infer<typeof NodeLeaderboardInputFinalizeProcedure.params>;
