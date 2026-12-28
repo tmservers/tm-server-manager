@@ -140,6 +140,21 @@ impl<Db: spacetimedb::CtxDbWrite> MatchReplayWrite for Db {
     }
 }
 
+#[spacetimedb::view(accessor=match_round_replay_data,public)]
+fn match_round_replay_data(
+    ctx: &spacetimedb::ViewContext,
+    match_id: u32,
+    round: u16,
+) -> Option<MatchRoundReplay> {
+    use crate::competition::node::{NodeHandle, member_of_node};
+    member_of_node(ctx, NodeHandle::MatchV1(match_id)).ok()?;
+    ctx.db
+        .tab_match_round_replay()
+        .match_round()
+        .filter((match_id, round))
+        .next()
+}
+
 #[procedure]
 fn match_round_replay(
     ctx: &mut ProcedureContext,

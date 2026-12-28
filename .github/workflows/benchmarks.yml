@@ -1,0 +1,52 @@
+name: Module benchmarks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmarks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install SpacetimeDB standalone 2.19.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/clockworklabs/SpacetimeDB/releases/download/v2.19.0/spacetime-x86_64-unknown-linux-gnu.tar.gz -o spacetime.tar.gz
+          echo '11d3974a5c95ba54788fb905a82df3d3a210a55c9e5c7f6c6444c757007fcb77  spacetime.tar.gz' | sha256sum -c -
+          tar -xzf spacetime.tar.gz spacetimedb-standalone
+      - name: Check resource snapshot
+        env:
+          SPACETIMEDB_STANDALONE: ${{ runner.temp }}/spacetimedb-standalone
+          INSTA_UPDATE: "no"
+        run: cargo test --locked -p tm-server-manager-bench -- --ignored --nocapture
+      - name: Summarize measured totals
+        if: always() && hashFiles('target/bench.csv') != ''
+        run: |
+          {
+            echo '### Module costs by sample'
+            echo '| Scenario | Calls | Fuel | Read B | Written B | Update B | Response B | Storage Δ B | Est. TeV per 1M calls |'
+            echo '|---|---:|---:|---:|---:|---:|---:|---:|---:|'
+            awk -F, 'NR > 1 {print "|",$1,"|",$2,"|",$11,"|",$5,"|",$6,"|",$8,"|",$14,"|",$10,"|",$16,"|"}' target/bench.csv
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: module-costs-${{ github.sha }}
+          path: target/bench*.csv
+          if-no-files-found: warn

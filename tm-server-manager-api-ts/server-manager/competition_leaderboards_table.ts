@@ -10,7 +10,7 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 import {
-  LbSettingsV2,
+  LbSettingsV3,
   LeaderboardStatus,
 } from "./types";
 
@@ -18,7 +18,7 @@ import {
 export default __t.row({
   name: __t.string(),
   get settings() {
-    return __t.array(LbSettingsV2);
+    return __t.array(LbSettingsV3);
   },
   id: __t.u32(),
   parentId: __t.u32().name("parent_id"),

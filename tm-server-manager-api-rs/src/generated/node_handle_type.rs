@@ -22,6 +22,8 @@ pub enum NodeHandle {
     RegistrationV1(u32),
 
     LeaderboardV1(u32),
+
+    MonitoringV1(u32),
 }
 
 impl __sdk::InModule for NodeHandle {

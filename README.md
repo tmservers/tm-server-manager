@@ -14,7 +14,60 @@ This has a few advantages:
 - `tm-server-manager`: SpacetimeDB module to host and configure Trackmania tournaments in a flexible and as unopinionated interface as possible. 
 - `tm-server-manager-api-{ts|rs|cs}`: Houses the generated types from tm-server-manager in its own package to have a strong versioned dependency for clients developed for the project.
 
+## Trackmania display names
+
+The module reads the optional Trackmania OAuth application credentials
+`NADEO_CLIENT_ID` and `NADEO_CLIENT_SECRET` from SpacetimeDB's module environment.
+Supply both variables in the publishing shell or as repository secrets for
+the release workflow. The dedicated server login used for monitoring is separate.
+Keep the OAuth credentials out of client builds and tracked files.
+
+The first client connection with credentials configured queues all existing
+users whose names are blank. Each new unnamed account joins the same private
+set. The worker requests up to 50 names every five seconds while work remains.
+It retries missing results after an hour and backs off on rate limits.
+A login, game server or successful lookup removes the account from the set.
+When the set empties, scheduling stops. The worker never refreshes known names.
+
+Without credentials, records still ingest and unnamed users retain their
+numeric fallback. After provisioning credentials, reconnect a client and
+verify the public `users` subscription before rolling out the panel update.
+
+## Ghost archive
+
+The module can save the top three ghosts of monitored maps to an S3 compatible
+bucket such as Cloudflare R2. It is off until the module environment holds the
+`S3_*` variables, see "Ghost archive" in
+`tm-server-manager-book/src/user_monitoring.md`.
+
 # Docker Compose Example to connect a server.
+The simplest way is `tmservers-aio`, one container with the bridge and a Trackmania server.
+The server in it is patched to accept maps over the usual ~7 MB limit.
+```yml
+services:
+  tm1:
+    image: kistz/tmservers-aio:latest
+    restart: unless-stopped
+    ports:
+      - 2350:2350/udp
+      - 2350:2350/tcp
+    environment:
+      # The dedicated server account, from https://www.trackmania.com/player/dedicated-servers
+      TM_MASTERSERVER_LOGIN: ''
+      TM_MASTERSERVER_PASSWORD: ''
+      # The account_id under which your server will be available. (can be obtained from trackmania.io)
+      TM_ACCOUNT_ID: ''
+      # Optional: TM_SERVER_NAME, TM_SERVER_PORT (2350), TM_FORCE_IP_ADDRESS
+    volumes:
+      - UserData:/server/UserData
+
+volumes:
+    UserData: {}
+```
+The bridge writes the server config on every start, restarts the server when it crashes or hangs and
+keeps XML-RPC inside the container. If you change `TM_SERVER_PORT`, publish that port instead.
+
+To run the server yourself, use the bridge on its own next to it:
 ```yml
 services:
   # The standard trackmania server.

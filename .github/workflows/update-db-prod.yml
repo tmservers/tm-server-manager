@@ -6,7 +6,6 @@ on:
   workflow_dispatch:
 env:
   DATABASE_NAME: ${{ vars.DATABASE_NAME }}
-  PUBLISH_DIR: ${{ vars.PUBLISH_DIR }}
   TOKEN: ${{ github.token }}
 
 jobs:
@@ -39,7 +38,6 @@ jobs:
       - name: Build project (choose ONE stack below)
         run: |
           set -euo pipefail
-          cd "$PUBLISH_DIR"
 
           ################################################################################
           # Install Rust and build (UNCOMMENT this block if your project is Rust)

@@ -11,12 +11,12 @@ import {
 } from "spacetimedb";
 
 import {
-  LbSettingsV2,
+  LbSettingsV3,
 } from "./types";
 
 export default {
   id: __t.u32(),
   get settings() {
-    return __t.array(LbSettingsV2);
+    return __t.array(LbSettingsV3);
   },
 };

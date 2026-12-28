@@ -17,6 +17,8 @@ pub enum ScheduleStatus {
     Finished,
 
     Locked,
+
+    Failed,
 }
 
 impl __sdk::InModule for ScheduleStatus {

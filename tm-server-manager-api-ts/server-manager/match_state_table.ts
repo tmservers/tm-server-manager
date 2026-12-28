@@ -29,4 +29,5 @@ export default __t.row({
   get mode() {
     return TmMode;
   },
+  roundRunning: __t.bool().name("round_running"),
 });
