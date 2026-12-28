@@ -35,6 +35,22 @@ struct LeaderboardPendingV1 {
     id: u32,
 }
 
+/// Removing a required map could stop its scans before the cutoff is published.
+/// Order also matters to scripts even when the required set stays the same.
+pub(crate) fn monitor_in_use(ctx: &impl spacetimedb::CtxDbWrite, monitor: u32) -> bool {
+    let db = ctx.db();
+    db.tab_leaderboard_pending().iter().any(|pending| {
+        db.tab_completion()
+            .id()
+            .find(pending.id)
+            .is_some_and(|row| {
+                row.required
+                    .iter()
+                    .any(|scan| scan.monitoring_id == monitor)
+            })
+    })
+}
+
 impl LeaderboardCompletionV1 {
     fn pending_since(&self) -> Option<Timestamp> {
         self.requested
@@ -417,6 +433,9 @@ pub(crate) mod tests {
             assert_eq!(pending.count(), 0);
             leaderboard_finish(ctx, id)?;
             assert!(pending.id().find(id).is_some());
+
+            assert!(monitor_in_use(ctx, monitor));
+            assert!(!monitor_in_use(ctx, monitor + 1));
 
             // Simulate changed inputs so publication fails its requirements check.
             let mut row = ctx.db.tab_completion().id().find(id).unwrap();

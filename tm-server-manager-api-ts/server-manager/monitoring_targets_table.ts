@@ -16,4 +16,5 @@ export default __t.row({
   mapId: __t.u32().name("map_id"),
   limit: __t.u32(),
   intervalSeconds: __t.u32().name("interval_seconds"),
+  position: __t.u32(),
 });

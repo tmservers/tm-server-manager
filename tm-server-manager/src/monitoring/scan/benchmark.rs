@@ -12,6 +12,7 @@ fn bench_seed_pages(ctx: &ReducerContext, count: u32, due: bool) {
             name: "Bench".into(),
             is_template: false,
             status: Running,
+            revision: 0,
         });
         ctx.db.tab_monitoring_target().insert(MonitoringTargetV1 {
             id: 1,
@@ -19,6 +20,7 @@ fn bench_seed_pages(ctx: &ReducerContext, count: u32, due: bool) {
             map_id: 1,
             limit: 0,
             interval_seconds: 3600,
+            position: 1,
         });
     }
     let next = if due {

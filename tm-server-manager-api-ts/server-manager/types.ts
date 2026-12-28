@@ -1716,6 +1716,16 @@ export const ModeSettingsV2 = __t.enum("ModeSettingsV2", {
 });
 export type ModeSettingsV2 = __Infer<typeof ModeSettingsV2>;
 
+export const MonitoringEdit = __t.object("MonitoringEdit", {
+  id: __t.u64(),
+  monitoringId: __t.u32(),
+  revision: __t.u32(),
+  editor: __t.identity(),
+  at: __t.timestamp(),
+  previousMaps: __t.array(__t.u32()),
+});
+export type MonitoringEdit = __Infer<typeof MonitoringEdit>;
+
 export const MonitoringFinalResultV1 = __t.object("MonitoringFinalResultV1", {
   id: __t.u32(),
   get entries() {
@@ -1741,12 +1751,21 @@ export const MonitoringStatus = __t.enum("MonitoringStatus", {
 });
 export type MonitoringStatus = __Infer<typeof MonitoringStatus>;
 
+export const MonitoringTargetInput = __t.object("MonitoringTargetInput", {
+  targetId: __t.option(__t.u32()),
+  mapUid: __t.string(),
+  limit: __t.u32(),
+  intervalSeconds: __t.u32(),
+});
+export type MonitoringTargetInput = __Infer<typeof MonitoringTargetInput>;
+
 export const MonitoringTargetV1 = __t.object("MonitoringTargetV1", {
   id: __t.u32(),
   monitoringId: __t.u32(),
   mapId: __t.u32(),
   limit: __t.u32(),
   intervalSeconds: __t.u32(),
+  position: __t.u32(),
 });
 export type MonitoringTargetV1 = __Infer<typeof MonitoringTargetV1>;
 
@@ -1758,6 +1777,7 @@ export const MonitoringV1 = __t.object("MonitoringV1", {
   get status() {
     return MonitoringStatus;
   },
+  revision: __t.u32(),
 });
 export type MonitoringV1 = __Infer<typeof MonitoringV1>;
 

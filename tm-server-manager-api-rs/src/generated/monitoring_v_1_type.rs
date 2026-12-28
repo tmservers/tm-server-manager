@@ -14,6 +14,7 @@ pub struct MonitoringV1 {
     pub name: String,
     pub is_template: bool,
     pub status: MonitoringStatus,
+    pub revision: u32,
 }
 
 impl __sdk::InModule for MonitoringV1 {
@@ -29,6 +30,7 @@ pub struct MonitoringV1Cols {
     pub name: __sdk::__query_builder::Col<MonitoringV1, String>,
     pub is_template: __sdk::__query_builder::Col<MonitoringV1, bool>,
     pub status: __sdk::__query_builder::Col<MonitoringV1, MonitoringStatus>,
+    pub revision: __sdk::__query_builder::Col<MonitoringV1, u32>,
 }
 
 impl __sdk::__query_builder::HasCols for MonitoringV1 {
@@ -40,6 +42,7 @@ impl __sdk::__query_builder::HasCols for MonitoringV1 {
             name: __sdk::__query_builder::Col::new(table_name, "name"),
             is_template: __sdk::__query_builder::Col::new(table_name, "is_template"),
             status: __sdk::__query_builder::Col::new(table_name, "status"),
+            revision: __sdk::__query_builder::Col::new(table_name, "revision"),
         }
     }
 }
